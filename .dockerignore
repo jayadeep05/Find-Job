@@ -1,0 +1,15 @@
+.git
+.env
+*.env
+*.key
+db-dump/
+email-pdf-days-wise/
+pdf-archive/
+backend/pdf-archive/
+backend/data/
+backend/uploads/
+backend/target/
+frontend/node_modules/
+frontend/dist/
+*.pdf
+*.sql

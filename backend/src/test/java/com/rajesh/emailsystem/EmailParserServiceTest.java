@@ -50,13 +50,24 @@ class EmailParserServiceTest {
     }
 
     @Test
-    void blocksNovelPatternsEmailsAfterAt() {
-        assertTrue(parser.isBlockedEmail("hr@novelpatterns.com", "novelpatterns.com"));
-        assertTrue(parser.isBlockedEmail("HR@NOVELPATTERNS.COM", ""));
-        assertTrue(parser.isBlockedEmail("careers@sub.novelpatterns.com", null));
-        assertTrue(parser.isBlockedEmail("recruiter@novelpatterns.com.in", null));
-        assertTrue(parser.isBlockedEmail("team@india-novelpatterns.com", null));
-        assertFalse(parser.isBlockedEmail("novelpatterns.com@othercompany.com", "novelpatterns.com"));
-        assertFalse(parser.isBlockedEmail("hr@xebia.com", "novelpatterns.com"));
+    void blocksConfiguredAlwaysBlockedAndPerUserDomains() {
+        EmailParserService configured = new EmailParserService("blocked.example");
+        assertTrue(configured.isBlockedEmail("hr@blocked.example", ""));
+        assertTrue(configured.isBlockedEmail("HR@BLOCKED.EXAMPLE", null));
+        assertTrue(configured.isBlockedEmail("careers@sub.blocked.example", null));
+        assertFalse(configured.isBlockedEmail("team@not-blocked.example", null));
+        assertFalse(configured.isBlockedEmail("blocked.example@othercompany.com", "blocked.example"));
+        assertTrue(parser.isBlockedEmail("hr@acme.org", "acme.org"));
+        assertTrue(parser.isBlockedEmail("hr@sub.acme.org", "acme.org"));
+        assertFalse(parser.isBlockedEmail("hr@myacme.org", "acme.org"));
+        assertFalse(parser.isBlockedEmail("hr@xebia.com", "acme.org"));
+    }
+
+    @Test
+    void detectsCommonDomainTypos() {
+        assertEquals("recruiter@gmail.com", parser.suggestTypoFix("recruiter@gmai.com"));
+        assertEquals("hr@outlook.com", parser.suggestTypoFix("hr@outlok.com"));
+        assertEquals("talent@company.com", parser.suggestTypoFix("talent@company.cpm"));
+        assertNull(parser.suggestTypoFix("hr@xebia.com"));
     }
 }

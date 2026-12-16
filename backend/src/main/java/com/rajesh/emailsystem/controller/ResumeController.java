@@ -41,11 +41,23 @@ public class ResumeController {
     public ResponseEntity<FileSystemResource> downloadResume() {
         AppUser user = currentUserService.requireCurrentUser();
         return resumeStorageService.getResumeResource(user.getId())
-                .map(res -> ResponseEntity.ok()
-                        .header(HttpHeaders.CONTENT_DISPOSITION,
-                                "attachment; filename=\"" + res.getFilename() + "\"")
-                        .contentType(MediaType.APPLICATION_PDF)
-                        .body(res))
+                .map(res -> {
+                    String rawName = res.getFilename() != null ? res.getFilename() : "resume.pdf";
+                    String safeName = rawName.replaceAll("[\\r\\n\"\\\\]", "_");
+                    String lower = safeName.toLowerCase(java.util.Locale.ROOT);
+                    MediaType mediaType = MediaType.APPLICATION_PDF;
+                    if (lower.endsWith(".docx")) {
+                        mediaType = MediaType.parseMediaType(
+                                "application/vnd.openxmlformats-officedocument.wordprocessingml.document");
+                    } else if (lower.endsWith(".doc")) {
+                        mediaType = MediaType.parseMediaType("application/msword");
+                    }
+                    return ResponseEntity.ok()
+                            .header(HttpHeaders.CONTENT_DISPOSITION,
+                                    "attachment; filename=\"" + safeName + "\"")
+                            .contentType(mediaType)
+                            .body(res);
+                })
                 .orElse(ResponseEntity.notFound().build());
     }
 }

@@ -3,6 +3,9 @@ package com.rajesh.emailsystem.service;
 import com.rajesh.emailsystem.dto.BulkImportResponse;
 import com.rajesh.emailsystem.model.*;
 import com.rajesh.emailsystem.repository.*;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.CommandLineRunner;
 import org.springframework.core.io.ClassPathResource;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -15,13 +18,12 @@ import java.time.LocalDate;
 import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Map;
+import java.util.Optional;
 
 @Component
 public class DataInitializer implements CommandLineRunner {
 
-    public static final String ADMIN_USERNAME = "admin@demo#";
-    private static final String ADMIN_SEED_SECRET = "admin@erikjfh45689!";
+    private static final Logger log = LoggerFactory.getLogger(DataInitializer.class);
 
     private final AppUserRepository userRepo;
     private final PasswordEncoder passwordEncoder;
@@ -34,6 +36,12 @@ public class DataInitializer implements CommandLineRunner {
     private final EmailTemplateConfigRepository templateRepo;
     private final EmailSendLogRepository logRepo;
     private final EmailParserService emailParserService;
+
+    @Value("${app.admin.seed-username:}")
+    private String adminSeedUsername;
+
+    @Value("${app.admin.seed-password:}")
+    private String adminSeedPassword;
 
     public DataInitializer(
             AppUserRepository userRepo,
@@ -63,21 +71,35 @@ public class DataInitializer implements CommandLineRunner {
     @Override
     public void run(String... args) {
         dropLegacyGlobalEmailUniqueIndex();
-        AppUser admin = ensureAdminUser();
-        claimLegacyUnownedRecords(admin);
         backfillMissingDatewiseImports();
+        resumeStorageService.initDefaultResumeIfMissing();
 
+        Optional<AppUser> adminOpt = ensureSeededAdminUser();
+        if (adminOpt.isEmpty()) {
+            log.info("No ADMIN_SEED_USERNAME/ADMIN_SEED_PASSWORD configured; skipping admin seeding. Register via /api/auth/register or the Sign Up page.");
+            return;
+        }
+        AppUser admin = adminOpt.get();
+        claimLegacyUnownedRecords(admin);
         templateService.getOrCreateTemplate(admin);
         smtpSettingsService.getOrCreateEntity(admin);
-        resumeStorageService.initDefaultResumeIfMissing();
 
         if (contactRepo.count() == 0) {
             importSeedRecruiters(admin);
         }
     }
 
-    private AppUser ensureAdminUser() {
-        return userRepo.findByUsernameIgnoreCase(ADMIN_USERNAME)
+    private Optional<AppUser> ensureSeededAdminUser() {
+        String seedUser = adminSeedUsername != null ? adminSeedUsername.trim() : "";
+        String seedPass = adminSeedPassword != null ? adminSeedPassword : "";
+        if (seedUser.isEmpty() || seedPass.isEmpty()) {
+            return Optional.empty();
+        }
+        if (seedUser.contains(":")) {
+            log.warn("ADMIN_SEED_USERNAME cannot contain ':' — skipping admin seed.");
+            return Optional.empty();
+        }
+        AppUser admin = userRepo.findByUsernameIgnoreCase(seedUser)
                 .map(existing -> {
                     boolean dirty = false;
                     if (existing.getRole() != UserRole.ADMIN) {
@@ -91,16 +113,15 @@ public class DataInitializer implements CommandLineRunner {
                     return dirty ? userRepo.save(existing) : existing;
                 })
                 .orElseGet(() -> {
-                    AppUser admin = new AppUser();
-                    admin.setUsername(ADMIN_USERNAME);
-                    admin.setPasswordHash(passwordEncoder.encode(ADMIN_SEED_SECRET));
-                    admin.setFullName("Rajesh Kumar Chaudhari (Admin)");
-                    admin.setRole(UserRole.ADMIN);
-                    admin.setStatus(AccountStatus.ACTIVE);
-                    admin.setCurrentCompany("Novel Patterns");
-                    admin.setCurrentCompanyDomain("novelpatterns.com");
-                    return userRepo.save(admin);
+                    AppUser created = new AppUser();
+                    created.setUsername(seedUser);
+                    created.setPasswordHash(passwordEncoder.encode(seedPass));
+                    created.setFullName("Workspace Admin");
+                    created.setRole(UserRole.ADMIN);
+                    created.setStatus(AccountStatus.ACTIVE);
+                    return userRepo.save(created);
                 });
+        return Optional.of(admin);
     }
 
     private void claimLegacyUnownedRecords(AppUser owner) {
@@ -150,10 +171,9 @@ public class DataInitializer implements CommandLineRunner {
 
     /**
      * Drops legacy single-column unique constraints/indexes on recruiter_contacts(email)
-     * (e.g. H2's IDX_RECRUITER_EMAIL_INDEX_7 or Hibernate's UK_...) so each user has an independent list.
+     * so each user maintains an independent contact list.
      */
     public void dropLegacyGlobalEmailUniqueIndex() {
-        // 1. Drop legacy UNIQUE constraints on recruiter_contacts that do not include USER_ID (works in H2 2.x & MySQL)
         try {
             List<String> constraintNames = jdbcTemplate.queryForList(
                     "SELECT tc.CONSTRAINT_NAME FROM INFORMATION_SCHEMA.TABLE_CONSTRAINTS tc "
@@ -179,7 +199,6 @@ public class DataInitializer implements CommandLineRunner {
         } catch (Exception ignored) {
         }
 
-        // 2. Drop legacy standalone UNIQUE indexes on recruiter_contacts(email) in H2 2.x
         try {
             List<String> indexNames = jdbcTemplate.queryForList(
                     "SELECT i.INDEX_NAME FROM INFORMATION_SCHEMA.INDEXES i "

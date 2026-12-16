@@ -75,8 +75,16 @@ export class AdminUsersTabComponent implements OnInit {
       this.notify.emit({ success: false, message: 'Username is required.' });
       return;
     }
+    if (this.username.includes(':')) {
+      this.notify.emit({ success: false, message: 'Username cannot contain ":".' });
+      return;
+    }
     if (!this.editingUserId && (!this.password || this.password.trim().length < 6)) {
       this.notify.emit({ success: false, message: 'Password (min 6 characters) is required for a new user.' });
+      return;
+    }
+    if (this.editingUserId && this.password.trim() && this.password.trim().length < 6) {
+      this.notify.emit({ success: false, message: 'New password must be at least 6 characters.' });
       return;
     }
 
@@ -100,6 +108,7 @@ export class AdminUsersTabComponent implements OnInit {
     req$.subscribe({
       next: (saved) => {
         this.saving = false;
+        const editedSelf = this.editingUserId !== null && this.auth.currentUser?.id === this.editingUserId;
         this.notify.emit({
           success: true,
           message: this.editingUserId
@@ -108,6 +117,9 @@ export class AdminUsersTabComponent implements OnInit {
         });
         this.resetForm();
         this.loadUsers();
+        if (editedSelf) {
+          this.auth.refreshMe().subscribe({ error: () => {} });
+        }
       },
       error: (err) => {
         this.saving = false;

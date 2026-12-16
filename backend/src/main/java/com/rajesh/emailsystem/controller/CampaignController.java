@@ -40,13 +40,17 @@ public class CampaignController {
     public DashboardStatsResponse getStats() {
         AppUser user = currentUserService.requireCurrentUser();
         Long uid = user.getId();
+        java.time.Instant followUpCutoff = java.time.Instant.now().minus(java.time.Duration.ofDays(5));
         return new DashboardStatsResponse(
                 contactRepo.countByUserId(uid),
                 contactRepo.countByUserIdAndStatus(uid, ContactStatus.PENDING),
                 contactRepo.countByUserIdAndStatus(uid, ContactStatus.SENT),
                 contactRepo.countByUserIdAndStatus(uid, ContactStatus.FAILED),
                 contactRepo.countByUserIdAndStatus(uid, ContactStatus.SKIPPED),
-                logRepo.countByUserId(uid)
+                logRepo.countByUserId(uid),
+                dispatchService.getSentTodayCount(uid),
+                dispatchService.getDailySendLimit(),
+                contactRepo.countByUserIdAndStatusAndLastSentAtLessThanEqual(uid, ContactStatus.SENT, followUpCutoff)
         );
     }
 
@@ -63,7 +67,7 @@ public class CampaignController {
                     .body(new ActionStatusResponse(false, "Another email batch is currently running for your account."));
         }
         try {
-            dispatchService.executeBatchAsync(user, targets, request.delayMs(), request.dryRunOverride());
+            dispatchService.executeBatchAsync(user, targets, request.delayMs(), request.dryRunOverride(), request.templateId());
         } catch (Exception ex) {
             dispatchService.releaseBatchLock(user.getId());
             throw ex;
@@ -102,5 +106,11 @@ public class CampaignController {
         AppUser user = currentUserService.requireCurrentUser();
         logRepo.deleteByUserId(user.getId());
         return new ActionStatusResponse(true, "Cleared your send logs.");
+    }
+
+    @PostMapping("/logs/{id}/retry")
+    public ActionStatusResponse retryFailedLog(@PathVariable Long id) {
+        AppUser user = currentUserService.requireCurrentUser();
+        return dispatchService.retryFailedLog(user, id);
     }
 }

@@ -2,6 +2,7 @@ package com.rajesh.emailsystem.controller;
 
 import com.rajesh.emailsystem.dto.LoginRequest;
 import com.rajesh.emailsystem.dto.LoginResponse;
+import com.rajesh.emailsystem.dto.RegisterRequest;
 import com.rajesh.emailsystem.dto.UserProfileDto;
 import com.rajesh.emailsystem.dto.UserSelfProfileUpdateRequest;
 import com.rajesh.emailsystem.model.AppUser;
@@ -25,6 +26,11 @@ public class AuthController {
     @PostMapping("/login")
     public LoginResponse login(@Valid @RequestBody LoginRequest request) {
         return authService.login(request);
+    }
+
+    @PostMapping("/register")
+    public LoginResponse register(@Valid @RequestBody RegisterRequest request) {
+        return authService.register(request);
     }
 
     @GetMapping("/me")

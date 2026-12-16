@@ -45,7 +45,7 @@ class ConcurrentMultiUserDispatchTest {
         s.setUsername(user.getUsername());
         s.setPassword("secret");
         s.setDryRunMode(false);
-        s.setBlockedDomains("novelpatterns.com");
+        s.setBlockedDomains("blocked.example");
         return s;
     }
 
@@ -216,6 +216,8 @@ class ConcurrentMultiUserDispatchTest {
         s2.setNextRunAt(Instant.now().minusSeconds(30));
 
         List<ScheduledCampaign> allSchedules = List.of(s1, s2);
+        when(scheduleRepo.findById(1L)).thenReturn(Optional.of(s1));
+        when(scheduleRepo.findById(2L)).thenReturn(Optional.of(s2));
         when(scheduleRepo.findByEnabledTrueAndNextRunAtLessThanEqual(any(Instant.class)))
                 .thenAnswer(inv -> {
                     Instant cutoff = inv.getArgument(0);

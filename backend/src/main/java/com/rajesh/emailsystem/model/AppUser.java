@@ -41,6 +41,14 @@ public class AppUser {
     @Column(length = 300)
     private String currentCompanyDomain;
 
+    @Column(length = 300)
+    private String targetRoles;
+
+    @Column(length = 300)
+    private String preferredLocations;
+
+    private Integer yearsExperience;
+
     @Column(nullable = false, updatable = false)
     private Instant createdAt;
 
@@ -123,6 +131,30 @@ public class AppUser {
 
     public void setCurrentCompanyDomain(String currentCompanyDomain) {
         this.currentCompanyDomain = currentCompanyDomain;
+    }
+
+    public String getTargetRoles() {
+        return targetRoles;
+    }
+
+    public void setTargetRoles(String targetRoles) {
+        this.targetRoles = targetRoles;
+    }
+
+    public String getPreferredLocations() {
+        return preferredLocations;
+    }
+
+    public void setPreferredLocations(String preferredLocations) {
+        this.preferredLocations = preferredLocations;
+    }
+
+    public Integer getYearsExperience() {
+        return yearsExperience;
+    }
+
+    public void setYearsExperience(Integer yearsExperience) {
+        this.yearsExperience = yearsExperience;
     }
 
     public Instant getCreatedAt() {

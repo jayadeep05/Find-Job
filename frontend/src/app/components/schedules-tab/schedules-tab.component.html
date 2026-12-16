@@ -22,6 +22,9 @@
           <select class="select" [(ngModel)]="targetMode">
             <option value="ALL_PENDING">All Pending Contacts</option>
             <option value="FILTERED_PENDING">Filtered Pending (Location / Role)</option>
+            <option *ngIf="targetMode === 'SELECTED_IDS'" value="SELECTED_IDS">
+              Selected Contacts ({{ editingSelectedIds.length }})
+            </option>
           </select>
         </div>
         <div>
@@ -30,7 +33,7 @@
         </div>
       </div>
 
-      <div class="two-col" *ngIf="targetMode === 'FILTERED_PENDING'">
+      <div class="two-col span-full" *ngIf="targetMode === 'FILTERED_PENDING'">
         <div>
           <label class="field-label">Location Filter (Optional)</label>
           <select class="select" [(ngModel)]="locationFilter">
@@ -43,11 +46,26 @@
         </div>
         <div>
           <label class="field-label">Role Filter (Optional)</label>
-          <select class="select" [(ngModel)]="jobCategoryFilter">
-            <option value="">Any Role</option>
-            <option value="Java Backend">Java Backend</option>
-            <option value="Fullstack">Fullstack (Java)</option>
-          </select>
+          <input
+            class="input"
+            list="role-filter-options"
+            [(ngModel)]="jobCategoryFilter"
+            placeholder="Any Role (e.g. Python, Frontend, .Net, Java)" />
+          <datalist id="role-filter-options">
+            <option value="Java Backend"></option>
+            <option value="Fullstack (Java)"></option>
+            <option value="Python"></option>
+            <option value="Frontend Developer"></option>
+            <option value=".Net Full Stack Developer"></option>
+            <option value=".Net Backend Developer"></option>
+            <option value="NodeJs Backend Developer"></option>
+            <option value="Agentic AI Developer"></option>
+            <option value="Data Engineer"></option>
+            <option value="Power BI"></option>
+            <option value="Salesforce"></option>
+            <option value="DevOps"></option>
+            <option value="QA"></option>
+          </datalist>
         </div>
       </div>
 
@@ -78,23 +96,26 @@
         </div>
       </div>
 
-      <div *ngIf="scheduleType === 'ONE_TIME'">
+      <div class="span-full" *ngIf="scheduleType === 'ONE_TIME'">
         <label class="field-label">Run Date &amp; Time</label>
         <input type="datetime-local" class="input" [(ngModel)]="oneTimeLocal" />
       </div>
 
-      <div class="two-col" *ngIf="scheduleType === 'DAILY' || scheduleType === 'WEEKLY'">
+      <div class="two-col span-full" *ngIf="scheduleType === 'DAILY' || scheduleType === 'WEEKLY'">
         <div>
           <label class="field-label">Time of Day (24h)</label>
           <input type="time" class="input" [(ngModel)]="timeOfDay" />
         </div>
         <div>
           <label class="field-label">Timezone</label>
-          <input class="input" [(ngModel)]="zoneId" placeholder="Asia/Kolkata" />
+          <input class="input" list="tz-options" [(ngModel)]="zoneId" placeholder="Asia/Kolkata" />
+          <datalist id="tz-options">
+            <option *ngFor="let tz of commonTimezones" [value]="tz"></option>
+          </datalist>
         </div>
       </div>
 
-      <div *ngIf="scheduleType === 'WEEKLY'">
+      <div class="span-full" *ngIf="scheduleType === 'WEEKLY'">
         <label class="field-label">Days of Week</label>
         <div class="days-row">
           <label class="day-chip" *ngFor="let d of weekDays">
@@ -104,18 +125,38 @@
         </div>
       </div>
 
-      <div class="two-col" *ngIf="scheduleType === 'CRON'">
-        <div>
-          <label class="field-label">Spring Cron (6-field)</label>
-          <input class="input" [(ngModel)]="cronExpression" placeholder="0 30 9 * * MON-FRI" />
+      <div class="span-full" *ngIf="scheduleType === 'CRON'">
+        <div class="two-col">
+          <div>
+            <label class="field-label">Spring Cron (6-field)</label>
+            <input class="input" [(ngModel)]="cronExpression" placeholder="0 30 9 * * MON-FRI" />
+          </div>
+          <div>
+            <label class="field-label">Timezone</label>
+            <input class="input" list="tz-options" [(ngModel)]="zoneId" placeholder="Asia/Kolkata" />
+            <datalist id="tz-options">
+              <option *ngFor="let tz of commonTimezones" [value]="tz"></option>
+            </datalist>
+          </div>
         </div>
-        <div>
-          <label class="field-label">Timezone</label>
-          <input class="input" [(ngModel)]="zoneId" placeholder="Asia/Kolkata" />
+        <div class="preset-row">
+          <span class="preset-label">Quick presets:</span>
+          <button
+            type="button"
+            class="preset-chip"
+            *ngFor="let p of cronPresets"
+            [class.active]="cronExpression.trim().toUpperCase() === p.expr.toUpperCase()"
+            (click)="applyCronPreset(p.expr)">
+            {{ p.label }}
+          </button>
         </div>
       </div>
 
-      <div class="two-col">
+      <div class="span-full timing-preview">
+        <strong>Summary:</strong> {{ formScheduleSummary }}
+      </div>
+
+      <div class="two-col span-full">
         <div>
           <label class="field-label">Dispatch Mode</label>
           <select class="select" [(ngModel)]="dryRunChoice">
@@ -166,25 +207,29 @@
             <td colspan="7" class="empty-cell">Loading schedules...</td>
           </tr>
           <tr *ngIf="!loading && schedules.length === 0">
-            <td colspan="7" class="empty-cell">No mail schedules saved yet. Create one on the left.</td>
+            <td colspan="7" class="empty-cell">No mail schedules saved yet. Create one above.</td>
           </tr>
           <tr *ngFor="let s of pagedSchedules">
             <td>
               <strong>{{ s.scheduleName }}</strong>
-              <div class="sub-text">Max {{ s.maxCount }} · {{ (s.delayMs || 3000) / 1000 }}s delay</div>
+              <div class="sub-text">
+                Max {{ s.maxCount }} · {{ (s.delayMs || 3000) / 1000 }}s delay ·
+                <span *ngIf="s.dryRunOverride === true">Simulation</span>
+                <span *ngIf="s.dryRunOverride === false"><strong>Live</strong></span>
+                <span *ngIf="s.dryRunOverride === null || s.dryRunOverride === undefined">Default mode</span>
+              </div>
             </td>
             <td>
-              {{ s.targetMode === 'ALL_PENDING' ? 'All Pending' : 'Filtered Pending' }}
+              {{ s.targetMode === 'ALL_PENDING' ? 'All Pending' : (s.targetMode === 'SELECTED_IDS' ? 'Selected (' + s.selectedRecruiterIds.length + ')' : 'Filtered Pending') }}
               <div class="sub-text" *ngIf="s.locationFilter || s.jobCategoryFilter || s.datewiseimportFilter">
                 {{ s.locationFilter || 'Any loc' }} · {{ s.jobCategoryFilter || 'Any role' }}
                 <span *ngIf="s.datewiseimportFilter"> · Date: {{ s.datewiseimportFilter }}</span>
               </div>
             </td>
             <td>
-              <div>{{ s.scheduleType }}</div>
-              <div class="sub-text" *ngIf="s.scheduleType === 'DAILY'">{{ s.timeOfDay }} ({{ s.zoneId }})</div>
-              <div class="sub-text" *ngIf="s.scheduleType === 'WEEKLY'">{{ s.daysOfWeek }} at {{ s.timeOfDay }}</div>
+              <div class="timing-plain">{{ describeSchedule(s) }}</div>
               <div class="sub-text" *ngIf="s.scheduleType === 'CRON'"><code>{{ s.cronExpression }}</code></div>
+              <div class="sub-text" *ngIf="s.scheduleType !== 'CRON'">{{ s.scheduleType }}</div>
             </td>
             <td>{{ s.nextRunAt ? (s.nextRunAt | date:'short') : '—' }}</td>
             <td>
@@ -201,12 +246,12 @@
             </td>
             <td><span [class]="statusBadge(s.status)">{{ s.status }}</span></td>
             <td class="actions-cell">
-              <button class="btn btn-outline btn-sm" (click)="runNow(s)" title="Trigger immediately">Run</button>
-              <button class="btn btn-outline btn-sm" (click)="toggleEnabled(s)">
+              <button class="btn btn-outline btn-sm" (click)="runNow(s)" [disabled]="s.status === 'RUNNING'" title="Trigger immediately">Run</button>
+              <button class="btn btn-outline btn-sm" (click)="toggleEnabled(s)" [disabled]="s.status === 'RUNNING'">
                 {{ s.enabled ? 'Pause' : 'Resume' }}
               </button>
-              <button class="btn btn-outline btn-sm" (click)="startEdit(s)">Edit</button>
-              <button class="btn btn-danger btn-sm" (click)="deleteSchedule(s)">Del</button>
+              <button class="btn btn-outline btn-sm" (click)="startEdit(s)" [disabled]="s.status === 'RUNNING'">Edit</button>
+              <button class="btn btn-danger btn-sm" (click)="deleteSchedule(s)" [disabled]="s.status === 'RUNNING'">Del</button>
             </td>
           </tr>
         </tbody>

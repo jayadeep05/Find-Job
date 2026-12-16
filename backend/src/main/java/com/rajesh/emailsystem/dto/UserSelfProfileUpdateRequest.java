@@ -4,6 +4,9 @@ public record UserSelfProfileUpdateRequest(
         String fullName,
         String currentCompany,
         String currentCompanyDomain,
-        String newPassword
+        String newPassword,
+        String targetRoles,
+        String preferredLocations,
+        Integer yearsExperience
 ) {
 }

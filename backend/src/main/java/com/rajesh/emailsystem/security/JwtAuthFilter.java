@@ -55,6 +55,10 @@ public class JwtAuthFilter extends OncePerRequestFilter {
                 writeJsonError(response, HttpServletResponse.SC_FORBIDDEN, "Your account is suspended. Contact administrator.");
                 return;
             }
+            if (!tokenService.matchesPasswordVersion(claimsOpt.get(), user)) {
+                writeJsonError(response, HttpServletResponse.SC_UNAUTHORIZED, "Session expired after password change. Please sign in again.");
+                return;
+            }
 
             AuthenticatedUserPrincipal principal = new AuthenticatedUserPrincipal(
                     user.getId(), user.getUsername(), user.getRole());
@@ -73,10 +77,6 @@ public class JwtAuthFilter extends OncePerRequestFilter {
         String header = request.getHeader("Authorization");
         if (header != null && header.startsWith("Bearer ")) {
             return header.substring(7).trim();
-        }
-        String queryToken = request.getParameter("token");
-        if (queryToken != null && !queryToken.isBlank()) {
-            return queryToken.trim();
         }
         return null;
     }

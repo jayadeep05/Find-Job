@@ -4,6 +4,7 @@ import { FormsModule } from '@angular/forms';
 import { EmailSendLog } from '../../models/email-system.models';
 import { EmailApiService } from '../../services/email-api.service';
 import { PaginationComponent, paginateList } from '../pagination/pagination.component';
+import { downloadCsv } from '../../utils/csv-export';
 
 @Component({
   selector: 'app-logs-tab',
@@ -19,6 +20,7 @@ export class LogsTabComponent implements OnInit {
   logs: EmailSendLog[] = [];
   selectedLog: EmailSendLog | null = null;
   loading = false;
+  retryingId: number | null = null;
 
   searchQuery = '';
   statusFilter = '';
@@ -69,7 +71,29 @@ export class LogsTabComponent implements OnInit {
     this.currentPage = 1;
   }
 
+  retryLog(log: EmailSendLog): void {
+    if (log.status !== 'FAILED' || this.retryingId !== null) {
+      return;
+    }
+    this.retryingId = log.id;
+    this.api.retryFailedLog(log.id).subscribe({
+      next: (res) => {
+        this.retryingId = null;
+        this.notify.emit({ success: res.success, message: res.message });
+        this.loadLogs();
+        this.dataChanged.emit();
+      },
+      error: (err) => {
+        this.retryingId = null;
+        this.notify.emit({ success: false, message: err?.error?.message || 'Retry failed.' });
+      }
+    });
+  }
+
   clearLogs(): void {
+    if (!confirm('Clear all send history logs? This cannot be undone.')) {
+      return;
+    }
     this.api.clearLogs().subscribe({
       next: (res) => {
         this.logs = [];
@@ -77,8 +101,29 @@ export class LogsTabComponent implements OnInit {
         this.currentPage = 1;
         this.notify.emit({ success: res.success, message: res.message });
         this.dataChanged.emit();
+      },
+      error: (err) => {
+        this.notify.emit({ success: false, message: err?.error?.message || 'Failed to clear send logs.' });
       }
     });
+  }
+
+  exportCsv(): void {
+    const rows = this.filteredLogs.map((l) => [
+      l.sentAt,
+      l.recipientEmail,
+      l.recipientName,
+      l.companyName,
+      l.subject,
+      l.attachmentName || '',
+      l.status,
+      l.errorMessage || ''
+    ]);
+    downloadCsv(
+      `outreach-history-${new Date().toISOString().slice(0, 10)}.csv`,
+      ['Sent At', 'Recipient Email', 'Name', 'Company', 'Subject', 'Attachment', 'Status', 'Error'],
+      rows
+    );
   }
 
   badgeClass(status: string): string {

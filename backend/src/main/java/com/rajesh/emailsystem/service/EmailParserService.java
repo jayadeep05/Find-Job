@@ -2,6 +2,8 @@ package com.rajesh.emailsystem.service;
 
 import com.rajesh.emailsystem.model.AppUser;
 import com.rajesh.emailsystem.model.RecruiterContact;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 
 import java.util.*;
@@ -34,6 +36,78 @@ public class EmailParserService {
             "corp", "in", "us", "uk", "gds", "hr", "mail", "careers", "jobs"
     );
 
+    private static final Set<String> NON_EMAIL_TLDS = Set.of(
+            "png", "jpg", "jpeg", "gif", "svg", "webp", "bmp", "ico",
+            "pdf", "doc", "docx", "xls", "xlsx", "csv", "txt", "zip",
+            "css", "js", "ts", "html", "json", "xml"
+    );
+
+    private static final Map<String, String> DOMAIN_TYPO_SUGGESTIONS = Map.ofEntries(
+            Map.entry("gmai.com", "gmail.com"),
+            Map.entry("gmial.com", "gmail.com"),
+            Map.entry("gamil.com", "gmail.com"),
+            Map.entry("gnail.com", "gmail.com"),
+            Map.entry("gmail.co", "gmail.com"),
+            Map.entry("gmail.cm", "gmail.com"),
+            Map.entry("gmail.con", "gmail.com"),
+            Map.entry("outlok.com", "outlook.com"),
+            Map.entry("outllok.com", "outlook.com"),
+            Map.entry("outlook.cm", "outlook.com"),
+            Map.entry("hotnail.com", "hotmail.com"),
+            Map.entry("hotmial.com", "hotmail.com"),
+            Map.entry("yaho.com", "yahoo.com"),
+            Map.entry("yhoo.com", "yahoo.com"),
+            Map.entry("yahoo.cm", "yahoo.com"),
+            Map.entry("protonmal.com", "protonmail.com"),
+            Map.entry("iclod.com", "icloud.com"),
+            Map.entry("redifmail.com", "rediffmail.com")
+    );
+
+    /**
+     * Returns a suggested corrected email if the domain matches a known typo, or null otherwise.
+     */
+    public String suggestTypoFix(String email) {
+        if (email == null || !email.contains("@")) {
+            return null;
+        }
+        int atIdx = email.lastIndexOf('@');
+        String local = email.substring(0, atIdx).trim();
+        String domain = email.substring(atIdx + 1).trim().toLowerCase(Locale.ROOT);
+        String fixed = DOMAIN_TYPO_SUGGESTIONS.get(domain);
+        if (fixed != null) {
+            return local + "@" + fixed;
+        }
+        if (domain.endsWith(".con") || domain.endsWith(".cpm") || domain.endsWith(".cmo")) {
+            return local + "@" + domain.substring(0, domain.length() - 3) + "com";
+        }
+        return null;
+    }
+
+    private final Set<String> alwaysBlockedRules;
+
+    public EmailParserService() {
+        this("");
+    }
+
+    @Autowired
+    public EmailParserService(@Value("${app.mail.always-blocked-domains:}") String alwaysBlockedDomainsCsv) {
+        this.alwaysBlockedRules = parseRules(alwaysBlockedDomainsCsv);
+    }
+
+    private static Set<String> parseRules(String csv) {
+        if (csv == null || csv.isBlank()) {
+            return Set.of();
+        }
+        Set<String> parsed = new LinkedHashSet<>();
+        for (String raw : csv.split("[,;\\s]+")) {
+            String rule = raw.trim().toLowerCase(Locale.ROOT);
+            if (!rule.isEmpty()) {
+                parsed.add(rule);
+            }
+        }
+        return Set.copyOf(parsed);
+    }
+
     /**
      * Extracts unique valid email addresses from arbitrary raw text (comma, newline, or space separated).
      */
@@ -48,15 +122,38 @@ public class EmailParserService {
             while (candidate.endsWith(".") || candidate.endsWith(",")) {
                 candidate = candidate.substring(0, candidate.length() - 1);
             }
+            if (!isPlausibleEmail(candidate)) {
+                continue;
+            }
             String lower = candidate.toLowerCase(Locale.ROOT);
             uniqueLowerToOriginal.putIfAbsent(lower, candidate);
         }
         return new ArrayList<>(uniqueLowerToOriginal.values());
     }
 
+    public boolean isPlausibleEmail(String candidate) {
+        if (candidate == null || candidate.length() < 6 || candidate.length() > 254) {
+            return false;
+        }
+        int atIdx = candidate.lastIndexOf('@');
+        if (atIdx <= 0 || atIdx == candidate.length() - 1) {
+            return false;
+        }
+        String domain = candidate.substring(atIdx + 1).toLowerCase(Locale.ROOT);
+        int lastDot = domain.lastIndexOf('.');
+        if (lastDot <= 0 || lastDot == domain.length() - 1) {
+            return false;
+        }
+        if (domain.startsWith("-") || domain.endsWith("-") || domain.contains("..")) {
+            return false;
+        }
+        String tld = domain.substring(lastDot + 1);
+        return !NON_EMAIL_TLDS.contains(tld);
+    }
+
     /**
-     * Returns true if the part after '@' contains novelpatterns.com,
-     * or matches any rule in blockedDomainsCsv.
+     * Returns true if the recipient matches any configured always-blocked domain
+     * or any rule in blockedDomainsCsv (exact domain, subdomain, or exact email).
      */
     public boolean isBlockedEmail(String email, String blockedDomainsCsv) {
         if (email == null || email.isBlank()) {
@@ -69,8 +166,7 @@ public class EmailParserService {
         }
         String domainPart = lower.substring(atIndex + 1);
 
-        // Always block any email whose domain (after '@') contains novelpatterns.com
-        if (domainPart.contains("novelpatterns.com")) {
+        if (matchesAnyRule(lower, domainPart, alwaysBlockedRules)) {
             return true;
         }
 
@@ -78,19 +174,19 @@ public class EmailParserService {
             return false;
         }
 
-        String[] rules = blockedDomainsCsv.split("[,;\\s]+");
-        for (String rawRule : rules) {
-            String rule = rawRule.trim().toLowerCase(Locale.ROOT);
-            if (rule.isEmpty()) {
-                continue;
-            }
-            if (rule.contains("@")) {
-                if (lower.equals(rule)) {
+        return matchesAnyRule(lower, domainPart, parseRules(blockedDomainsCsv));
+    }
+
+    private boolean matchesAnyRule(String lowerEmail, String domainPart, Set<String> rules) {
+        for (String rule : rules) {
+            if (rule.contains("@") && !rule.startsWith("@")) {
+                if (lowerEmail.equals(rule)) {
                     return true;
                 }
             } else {
                 String cleanDomain = rule.startsWith("@") ? rule.substring(1) : rule;
-                if (domainPart.equals(cleanDomain) || domainPart.endsWith("." + cleanDomain)) {
+                if (!cleanDomain.isEmpty()
+                        && (domainPart.equals(cleanDomain) || domainPart.endsWith("." + cleanDomain))) {
                     return true;
                 }
             }

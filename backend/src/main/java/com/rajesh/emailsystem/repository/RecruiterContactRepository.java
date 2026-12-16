@@ -4,6 +4,7 @@ import com.rajesh.emailsystem.model.ContactStatus;
 import com.rajesh.emailsystem.model.RecruiterContact;
 import org.springframework.data.jpa.repository.JpaRepository;
 
+import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 
@@ -28,6 +29,8 @@ public interface RecruiterContactRepository extends JpaRepository<RecruiterConta
     long countByUserId(Long userId);
 
     long countByUserIdAndStatus(Long userId, ContactStatus status);
+
+    long countByUserIdAndStatusAndLastSentAtLessThanEqual(Long userId, ContactStatus status, Instant cutoff);
 
     void deleteByUserId(Long userId);
 }

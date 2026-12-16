@@ -3,9 +3,9 @@ server:
 
 spring:
   application:
-    name: email-sending-system
+    name: outreach-desk
   profiles:
-    default: mysql
+    default: h2
   datasource:
     url: jdbc:h2:file:./data/email_system_db;DB_CLOSE_ON_EXIT=FALSE;AUTO_RECONNECT=TRUE
     driver-class-name: org.h2.Driver
@@ -18,7 +18,7 @@ spring:
     show-sql: false
   h2:
     console:
-      enabled: true
+      enabled: ${H2_CONSOLE_ENABLED:false}
       path: /h2-console
   servlet:
     multipart:
@@ -27,17 +27,26 @@ spring:
 
 app:
   auth:
-    token-secret: ${AUTH_TOKEN_SECRET:RecruiterEmailSystem-LocalHmacSecretKey-2026-ChangeInProd!}
+    token-secret: ${AUTH_TOKEN_SECRET:}
     token-ttl-hours: 168
+  security:
+    smtp-encryption-key: ${SMTP_ENCRYPTION_KEY:}
+    smtp-key-file: ${SMTP_KEY_FILE:./data/.smtp.key}
+  admin:
+    seed-username: ${ADMIN_SEED_USERNAME:}
+    seed-password: ${ADMIN_SEED_PASSWORD:}
   cors:
     allowed-origins: ${ALLOWED_ORIGINS:http://localhost:4200,http://localhost:8080}
   storage:
     resume-dir: ${RESUME_DIR:./uploads}
-    default-resume-path: ${DEFAULT_RESUME_PATH:../Resume (1).pdf}
-    pdf-days-dir: ${PDF_DAYS_DIR:../email-pdf-days-wise}
+    default-resume-path: ${DEFAULT_RESUME_PATH:}
+    pdf-days-dir: ${PDF_DAYS_DIR:./pdf-archive}
   mail:
-    default-host: smtp.gmail.com
-    default-port: 587
-    default-username: rajeshkumar76249@gmail.com
+    default-host: ${MAIL_DEFAULT_HOST:smtp.gmail.com}
+    default-port: ${MAIL_DEFAULT_PORT:587}
+    default-username: ${MAIL_DEFAULT_USERNAME:}
     default-password: ${GMAIL_APP_PASSWORD:}
-    default-sender-name: Rajesh Kumar Chaudhari
+    default-sender-name: ${MAIL_DEFAULT_SENDER_NAME:}
+    always-blocked-domains: ${ALWAYS_BLOCKED_DOMAINS:}
+    daily-send-limit: ${DAILY_SEND_LIMIT:50}
+    daily-limit-zone: ${DAILY_LIMIT_ZONE:Asia/Kolkata}

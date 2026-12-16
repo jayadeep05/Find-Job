@@ -1,4 +1,4 @@
-export type ContactStatus = 'PENDING' | 'SENT' | 'FAILED' | 'SKIPPED';
+export type ContactStatus = 'PENDING' | 'SENT' | 'FAILED' | 'SKIPPED' | 'REPLIED' | 'INTERVIEWING' | 'DO_NOT_CONTACT';
 
 export interface RecruiterContact {
   id: number;
@@ -7,6 +7,7 @@ export interface RecruiterContact {
   companyName: string;
   location?: string;
   jobCategory?: string;
+  experience?: string;
   datewiseimport?: string;
   status: ContactStatus;
   lastSentAt?: string;
@@ -34,6 +35,47 @@ export interface PdfImportResponse {
   addedContacts: RecruiterContact[];
 }
 
+export type PdfExtractMode = 'AUTO_DETECT' | 'CATEGORY' | 'ALL_EMAILS';
+
+export interface SharedPdfInfo {
+  fileName: string;
+  sizeBytes: number;
+  uploadedAt: string;
+  scanStatus?: 'READY' | 'SCANNING' | 'PENDING';
+  emailCount?: number;
+  roleCount?: number;
+  placeCount?: number;
+  newForMeCount?: number;
+}
+
+export interface PdfPreviewItem {
+  email: string;
+  originalEmail: string;
+  repaired: boolean;
+  firstName: string;
+  companyName: string;
+  location: string;
+  jobCategory: string;
+  experience?: string;
+  expMinYears?: number | null;
+  expMaxYears?: number | null;
+  suggestedEmail?: string | null;
+  state: 'NEW' | 'DUPLICATE' | 'BLOCKED';
+}
+
+export interface PdfPreviewResponse {
+  fileName: string;
+  mode: PdfExtractMode;
+  matchedSections: string[];
+  sectionCounts: Record<string, number>;
+  totalDetected: number;
+  newCount: number;
+  duplicateCount: number;
+  blockedCount: number;
+  repairedCount: number;
+  items: PdfPreviewItem[];
+}
+
 export interface EmailTemplateConfig {
   id?: number;
   subjectTemplate: string;
@@ -44,6 +86,7 @@ export interface EmailTemplateConfig {
   senderPhone: string;
   senderEmail: string;
   attachResume: boolean;
+  autoRoleFromContact?: boolean;
   updatedAt?: string;
 }
 
@@ -59,6 +102,8 @@ export interface PreviewRequest {
   senderName?: string;
   senderPhone?: string;
   senderEmail?: string;
+  sampleJobCategory?: string;
+  autoRoleFromContact?: boolean;
 }
 
 export interface PreviewResponse {
@@ -90,12 +135,30 @@ export interface SmtpSettings {
   blockedDomains: string;
 }
 
+export interface SavedEmailTemplate {
+  id?: number;
+  templateName: string;
+  subjectTemplate: string;
+  bodyTemplate: string;
+  targetRole: string;
+  yearsExperience: string;
+  senderName: string;
+  senderPhone: string;
+  senderEmail: string;
+  attachResume: boolean;
+  autoRoleFromContact?: boolean;
+  default?: boolean;
+  isDefault?: boolean;
+  updatedAt?: string;
+}
+
 export interface SendBatchRequest {
   recruiterIds?: number[];
   sendAllPending: boolean;
   maxCount?: number | null;
   delayMs?: number | null;
   dryRunOverride?: boolean | null;
+  templateId?: number | null;
 }
 
 export interface BatchProgressResponse {
@@ -119,6 +182,9 @@ export interface DashboardStats {
   failedContacts: number;
   skippedContacts: number;
   totalLogs: number;
+  sentToday?: number;
+  dailySendLimit?: number;
+  followUpDueCount?: number;
 }
 
 export interface EmailSendLog {
@@ -150,6 +216,9 @@ export interface UserProfile {
   status: AccountStatus;
   currentCompany?: string;
   currentCompanyDomain?: string;
+  targetRoles?: string;
+  preferredLocations?: string;
+  yearsExperience?: number | null;
   smtpConfigured: boolean;
   smtpUsername?: string;
   createdAt?: string;

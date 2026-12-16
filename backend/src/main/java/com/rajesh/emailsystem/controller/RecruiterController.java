@@ -50,19 +50,28 @@ public class RecruiterController {
     public List<RecruiterContact> listRecruiters(
             @RequestParam(required = false) ContactStatus status,
             @RequestParam(required = false) String location,
+            @RequestParam(required = false) String experience,
             @RequestParam(required = false) String datewiseimport,
+            @RequestParam(required = false) Boolean followUpDue,
             @RequestParam(required = false) String query) {
 
         AppUser user = currentUserService.requireCurrentUser();
         List<RecruiterContact> all = contactRepo.findByUserIdOrderByIdDesc(user.getId());
         String q = query != null ? query.trim().toLowerCase(Locale.ROOT) : "";
         String loc = location != null ? location.trim().toLowerCase(Locale.ROOT) : "";
+        String exp = experience != null ? experience.trim().toLowerCase(Locale.ROOT) : "";
         String dateFilter = datewiseimport != null ? datewiseimport.trim() : "";
+        java.time.Instant followUpCutoff = java.time.Instant.now().minus(java.time.Duration.ofDays(5));
+        boolean onlyFollowUpDue = Boolean.TRUE.equals(followUpDue);
 
         return all.stream()
                 .filter(c -> status == null || c.getStatus() == status)
+                .filter(c -> !onlyFollowUpDue || (c.getStatus() == ContactStatus.SENT
+                        && c.getLastSentAt() != null
+                        && !c.getLastSentAt().isAfter(followUpCutoff)))
                 .filter(c -> loc.isEmpty()
                         || (c.getLocation() != null && c.getLocation().toLowerCase(Locale.ROOT).contains(loc)))
+                .filter(c -> exp.isEmpty() || matchesExperienceFilter(c.getExperience(), exp))
                 .filter(c -> dateFilter.isEmpty()
                         || (c.getDatewiseimport() != null && c.getDatewiseimport().toString().equals(dateFilter)))
                 .filter(c -> q.isEmpty()
@@ -71,8 +80,72 @@ public class RecruiterController {
                         || (c.getCompanyName() != null && c.getCompanyName().toLowerCase(Locale.ROOT).contains(q))
                         || (c.getLocation() != null && c.getLocation().toLowerCase(Locale.ROOT).contains(q))
                         || (c.getJobCategory() != null && c.getJobCategory().toLowerCase(Locale.ROOT).contains(q))
+                        || (c.getExperience() != null && c.getExperience().toLowerCase(Locale.ROOT).contains(q))
                         || (c.getDatewiseimport() != null && c.getDatewiseimport().toString().contains(q)))
                 .toList();
+    }
+
+    private boolean matchesExperienceFilter(String rawExp, String filter) {
+        if ("none".equals(filter)) {
+            return rawExp == null || rawExp.isBlank();
+        }
+        if (rawExp == null || rawExp.isBlank()) {
+            return false;
+        }
+        String lower = rawExp.toLowerCase(Locale.ROOT);
+        if (filter.matches("^\\d{1,2}$")) {
+            int target = Integer.parseInt(filter);
+            return yearsRangeMatches(lower, target, target, true);
+        }
+        if (filter.matches("^\\d{1,2}-\\d{1,2}$")) {
+            String[] parts = filter.split("-");
+            return yearsRangeMatches(lower, Integer.parseInt(parts[0]), Integer.parseInt(parts[1]), false);
+        }
+        if (filter.equals("12+")) {
+            return yearsRangeMatches(lower, 12, 40, false);
+        }
+        return lower.contains(filter);
+    }
+
+    private boolean yearsRangeMatches(String expText, int qMin, int qMax, boolean exactYear) {
+        if (expText.contains("fresher")) {
+            return qMin <= 1 && qMax >= 0;
+        }
+        List<int[]> segments = new ArrayList<>();
+        java.util.regex.Matcher range = java.util.regex.Pattern.compile("(\\d{1,2})\\s*[-–—]\\s*(\\d{1,2})").matcher(expText);
+        while (range.find()) {
+            int a = Integer.parseInt(range.group(1));
+            int b = Integer.parseInt(range.group(2));
+            segments.add(new int[]{Math.min(a, b), Math.max(a, b)});
+        }
+        String withoutRanges = expText.replaceAll("\\d{1,2}\\s*[-–—]\\s*\\d{1,2}", " ");
+        java.util.regex.Matcher plus = java.util.regex.Pattern.compile("(\\d{1,2})\\s*\\+").matcher(withoutRanges);
+        while (plus.find()) {
+            int lo = Integer.parseInt(plus.group(1));
+            segments.add(new int[]{lo, 40});
+        }
+        String withoutPlus = withoutRanges.replaceAll("\\d{1,2}\\s*\\+", " ");
+        java.util.regex.Matcher single = java.util.regex.Pattern.compile("\\b(\\d{1,2})\\b").matcher(withoutPlus);
+        while (single.find()) {
+            int val = Integer.parseInt(single.group(1));
+            segments.add(new int[]{val, val});
+        }
+        if (segments.isEmpty()) {
+            return false;
+        }
+        if (exactYear) {
+            for (int[] s : segments) {
+                if (s[0] <= qMax && s[1] >= qMin) return true;
+            }
+            return false;
+        }
+        int overallMin = Integer.MAX_VALUE;
+        int overallMax = Integer.MIN_VALUE;
+        for (int[] s : segments) {
+            overallMin = Math.min(overallMin, s[0]);
+            overallMax = Math.max(overallMax, s[1]);
+        }
+        return overallMin >= qMin && overallMax <= qMax;
     }
 
     @PostMapping("/bulk-import")
@@ -140,15 +213,21 @@ public class RecruiterController {
     }
 
     @PutMapping("/{id}")
-    public ResponseEntity<RecruiterContact> updateRecruiter(
+    public ResponseEntity<?> updateRecruiter(
             @PathVariable Long id,
             @Valid @RequestBody RecruiterUpdateRequest request) {
 
         AppUser user = currentUserService.requireCurrentUser();
         return contactRepo.findByIdAndUserId(id, user.getId())
-                .map(existing -> {
+                .<ResponseEntity<?>>map(existing -> {
                     if (request.email() != null && !request.email().isBlank()) {
-                        existing.setEmail(request.email().trim());
+                        String nextEmail = request.email().trim();
+                        if (!nextEmail.equalsIgnoreCase(existing.getEmail())
+                                && contactRepo.existsByUserIdAndEmailIgnoreCase(user.getId(), nextEmail)) {
+                            return ResponseEntity.badRequest()
+                                    .body(new ActionStatusResponse(false, "A contact with email '" + nextEmail + "' already exists."));
+                        }
+                        existing.setEmail(nextEmail);
                     }
                     if (request.firstName() != null) {
                         existing.setFirstName(request.firstName().trim());
@@ -162,13 +241,21 @@ public class RecruiterController {
                     if (request.jobCategory() != null) {
                         existing.setJobCategory(request.jobCategory().trim());
                     }
+                    if (request.experience() != null) {
+                        existing.setExperience(request.experience().trim());
+                    }
                     if (request.datewiseimport() != null) {
                         existing.setDatewiseimport(request.datewiseimport());
                     }
                     if (request.status() != null) {
                         existing.setStatus(request.status());
                     }
-                    return ResponseEntity.ok(contactRepo.save(existing));
+                    try {
+                        return ResponseEntity.ok(contactRepo.save(existing));
+                    } catch (DataIntegrityViolationException ex) {
+                        return ResponseEntity.badRequest()
+                                .body(new ActionStatusResponse(false, "A contact with this email already exists."));
+                    }
                 })
                 .orElse(ResponseEntity.notFound().build());
     }

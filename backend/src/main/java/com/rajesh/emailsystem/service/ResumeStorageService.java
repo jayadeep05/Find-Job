@@ -21,15 +21,20 @@ public class ResumeStorageService {
 
     public ResumeStorageService(
             @Value("${app.storage.resume-dir:./uploads}") String resumeDir,
-            @Value("${app.storage.default-resume-path:../Resume (1).pdf}") String defaultResumePath) {
+            @Value("${app.storage.default-resume-path:}") String defaultResumePath) {
         this.uploadDir = Paths.get(resumeDir).toAbsolutePath().normalize();
-        this.defaultResumePath = Paths.get(defaultResumePath).toAbsolutePath().normalize();
+        this.defaultResumePath = (defaultResumePath != null && !defaultResumePath.isBlank())
+                ? Paths.get(defaultResumePath).toAbsolutePath().normalize()
+                : null;
     }
 
     public void initDefaultResumeIfMissing() {
         try {
             Files.createDirectories(uploadDir);
-            if (findActiveResumeFile(1L).isEmpty() && Files.exists(defaultResumePath) && Files.isRegularFile(defaultResumePath)) {
+            if (defaultResumePath != null
+                    && findActiveResumeFile(1L).isEmpty()
+                    && Files.exists(defaultResumePath)
+                    && Files.isRegularFile(defaultResumePath)) {
                 Path target = uploadDir.resolve(defaultResumePath.getFileName().toString());
                 Files.copy(defaultResumePath, target, StandardCopyOption.REPLACE_EXISTING);
             }
@@ -46,6 +51,10 @@ public class ResumeStorageService {
         String fileName = Paths.get(original).getFileName().toString();
         if (fileName.isBlank()) {
             fileName = "resume.pdf";
+        }
+        String lowerName = fileName.toLowerCase(java.util.Locale.ROOT);
+        if (!lowerName.endsWith(".pdf") && !lowerName.endsWith(".doc") && !lowerName.endsWith(".docx")) {
+            throw new IllegalArgumentException("Only .pdf, .doc, or .docx resume files are allowed.");
         }
 
         Path userDir = resolveUserDir(userId);
@@ -122,7 +131,10 @@ public class ResumeStorageService {
                     }
                 }
             }
-            if ((userId == null || userId == 1L) && Files.exists(defaultResumePath) && Files.isRegularFile(defaultResumePath)) {
+            if ((userId == null || userId == 1L)
+                    && defaultResumePath != null
+                    && Files.exists(defaultResumePath)
+                    && Files.isRegularFile(defaultResumePath)) {
                 return Optional.of(defaultResumePath);
             }
         } catch (IOException ignored) {

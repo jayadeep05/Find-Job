@@ -46,6 +46,9 @@ public class RecruiterContact {
     @Column(length = 250)
     private String jobCategory;
 
+    @Column(length = 120)
+    private String experience;
+
     @Column(name = "datewiseimport")
     private LocalDate datewiseimport;
 
@@ -136,6 +139,14 @@ public class RecruiterContact {
 
     public void setJobCategory(String jobCategory) {
         this.jobCategory = jobCategory;
+    }
+
+    public String getExperience() {
+        return experience;
+    }
+
+    public void setExperience(String experience) {
+        this.experience = experience;
     }
 
     public LocalDate getDatewiseimport() {

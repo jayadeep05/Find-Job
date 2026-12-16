@@ -10,6 +10,10 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.mail.javamail.JavaMailSenderImpl;
 import org.springframework.stereotype.Service;
 
+import java.util.LinkedHashSet;
+import java.util.Locale;
+import java.util.Set;
+
 @Service
 public class SmtpSettingsService {
 
@@ -22,14 +26,17 @@ public class SmtpSettingsService {
     @Value("${app.mail.default-port:587}")
     private int defaultPort;
 
-    @Value("${app.mail.default-username:rajeshkumar76249@gmail.com}")
+    @Value("${app.mail.default-username:}")
     private String defaultUsername;
 
     @Value("${app.mail.default-password:}")
     private String defaultPassword;
 
-    @Value("${app.mail.default-sender-name:Rajesh Kumar Chaudhari}")
+    @Value("${app.mail.default-sender-name:}")
     private String defaultSenderName;
+
+    @Value("${app.mail.always-blocked-domains:}")
+    private String alwaysBlockedDomains;
 
     public SmtpSettingsService(SmtpSettingsRepository settingsRepo, DynamicMailSenderFactory senderFactory) {
         this.settingsRepo = settingsRepo;
@@ -47,11 +54,9 @@ public class SmtpSettingsService {
                 }) : java.util.Optional.empty())
                 .orElseGet(() -> createDefaultForUser(user));
 
-        if (settings.getBlockedDomains() == null || settings.getBlockedDomains().isBlank()) {
-            String companyDom = user.getCurrentCompanyDomain() != null ? user.getCurrentCompanyDomain().trim() : "";
-            settings.setBlockedDomains(companyDom.isEmpty() ? "novelpatterns.com"
-                    : (companyDom.toLowerCase().contains("novelpatterns.com")
-                            ? companyDom : companyDom + ", novelpatterns.com"));
+        String defaultBlocked = buildInitialBlockedDomains(user.getCurrentCompanyDomain());
+        if ((settings.getBlockedDomains() == null || settings.getBlockedDomains().isBlank()) && !defaultBlocked.isBlank()) {
+            settings.setBlockedDomains(defaultBlocked);
             settings = settingsRepo.save(settings);
         }
         return settings;
@@ -67,14 +72,14 @@ public class SmtpSettingsService {
             s.setId(1L);
             s.setHost(defaultHost);
             s.setPort(defaultPort);
-            s.setUsername(defaultUsername);
+            s.setUsername(defaultUsername != null ? defaultUsername : "");
             s.setPassword(defaultPassword != null ? defaultPassword.trim() : "");
-            s.setSenderDisplayName(defaultSenderName);
+            s.setSenderDisplayName(defaultSenderName != null ? defaultSenderName : "");
             s.setStartTlsEnabled(true);
             s.setSslEnabled(false);
             s.setDryRunMode(true);
             s.setDelayBetweenEmailsMs(3000);
-            s.setBlockedDomains("novelpatterns.com");
+            s.setBlockedDomains(buildInitialBlockedDomains(null));
             return settingsRepo.save(s);
         });
     }
@@ -86,20 +91,38 @@ public class SmtpSettingsService {
         s.setHost(defaultHost);
         s.setPort(defaultPort);
         boolean isPrimaryAdmin = user.getId() == 1L;
-        s.setUsername(isPrimaryAdmin ? defaultUsername : "");
+        s.setUsername(isPrimaryAdmin && defaultUsername != null ? defaultUsername : "");
         s.setPassword(isPrimaryAdmin && defaultPassword != null ? defaultPassword.trim() : "");
         s.setSenderDisplayName(
                 user.getFullName() != null && !user.getFullName().isBlank()
                         ? user.getFullName().trim()
-                        : (isPrimaryAdmin ? defaultSenderName : user.getUsername()));
+                        : (isPrimaryAdmin && defaultSenderName != null && !defaultSenderName.isBlank()
+                                ? defaultSenderName : user.getUsername()));
         s.setStartTlsEnabled(true);
         s.setSslEnabled(false);
         s.setDryRunMode(true);
         s.setDelayBetweenEmailsMs(3000);
-        String companyDom = user.getCurrentCompanyDomain() != null ? user.getCurrentCompanyDomain().trim() : "";
-        s.setBlockedDomains(companyDom.isEmpty() ? "novelpatterns.com"
-                : (companyDom.toLowerCase().contains("novelpatterns.com") ? companyDom : companyDom + ", novelpatterns.com"));
+        s.setBlockedDomains(buildInitialBlockedDomains(user.getCurrentCompanyDomain()));
         return settingsRepo.save(s);
+    }
+
+    private String buildInitialBlockedDomains(String userCompanyDomain) {
+        Set<String> tokens = new LinkedHashSet<>();
+        addTokens(tokens, userCompanyDomain);
+        addTokens(tokens, alwaysBlockedDomains);
+        return String.join(", ", tokens);
+    }
+
+    private void addTokens(Set<String> target, String csv) {
+        if (csv == null || csv.isBlank()) {
+            return;
+        }
+        for (String part : csv.split("[,;\\s]+")) {
+            String clean = part.trim().toLowerCase(Locale.ROOT);
+            if (!clean.isEmpty()) {
+                target.add(clean);
+            }
+        }
     }
 
     public SmtpSettingsDto getSettingsDto(AppUser user) {
@@ -107,17 +130,22 @@ public class SmtpSettingsService {
     }
 
     public SmtpSettingsDto saveSettings(AppUser user, SmtpSettingsDto dto) {
+        if (dto.port() < 0 || dto.port() > 65535) {
+            throw new IllegalArgumentException("SMTP port must be between 1 and 65535.");
+        }
+        if (dto.startTlsEnabled() && dto.sslEnabled()) {
+            throw new IllegalArgumentException("Enable either STARTTLS (port 587) or SSL (port 465), not both.");
+        }
         SmtpSettings entity = getOrCreateEntity(user);
         entity.setHost(dto.host() != null && !dto.host().isBlank() ? dto.host().trim() : defaultHost);
         entity.setPort(dto.port() > 0 ? dto.port() : defaultPort);
         entity.setUsername(dto.username() != null ? dto.username().trim() : "");
-        // Only overwrite password if user supplied a new non-masked password
         if (dto.password() != null && !dto.password().isBlank() && !dto.password().equals("********")) {
             entity.setPassword(dto.password().trim());
         }
         String fallbackName = user.getFullName() != null && !user.getFullName().isBlank()
                 ? user.getFullName()
-                : defaultSenderName;
+                : (defaultSenderName != null ? defaultSenderName : "");
         entity.setSenderDisplayName(dto.senderDisplayName() != null ? dto.senderDisplayName().trim() : fallbackName);
         entity.setStartTlsEnabled(dto.startTlsEnabled());
         entity.setSslEnabled(dto.sslEnabled());
@@ -157,7 +185,7 @@ public class SmtpSettingsService {
                 s.isSslEnabled(),
                 s.isDryRunMode(),
                 s.getDelayBetweenEmailsMs(),
-                s.getBlockedDomains() != null ? s.getBlockedDomains() : "novelpatterns.com"
+                s.getBlockedDomains() != null ? s.getBlockedDomains() : ""
         );
     }
 }

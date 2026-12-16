@@ -7,6 +7,7 @@ public record SendBatchRequest(
         boolean sendAllPending,
         Integer maxCount,
         Integer delayMs,
-        Boolean dryRunOverride
+        Boolean dryRunOverride,
+        Long templateId
 ) {
 }

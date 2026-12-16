@@ -1,9 +1,9 @@
 spring:
   datasource:
-    url: ${MYSQL_URL:jdbc:mysql://localhost:3306/recruiter_email_system?createDatabaseIfNotExist=true&useSSL=false&allowPublicKeyRetrieval=true&characterEncoding=UTF-8}
+    url: ${MYSQL_URL:jdbc:mysql://localhost:3306/outreach_desk?createDatabaseIfNotExist=true&useSSL=false&allowPublicKeyRetrieval=true&characterEncoding=UTF-8}
     driver-class-name: com.mysql.cj.jdbc.Driver
-    username: ${MYSQL_USER:admin_email_send}
-    password: '${MYSQL_PASSWORD:email@wdc&()#!HJK5389}'
+    username: ${MYSQL_USER:}
+    password: '${MYSQL_PASSWORD:}'
     hikari:
       maximum-pool-size: 25
       minimum-idle: 5

@@ -1,43 +1,189 @@
-<div class="login-shell">
-  <div class="login-card card">
-    <div class="login-brand">
-      <div class="brand-badge">JC</div>
-      <div>
-        <h2>Recruiter Email Sending System</h2>
-        <p class="hint">Sign in to manage your SMTP account, contacts, and scheduled emails</p>
-      </div>
+<div class="li-page">
+  <!-- Minimal Centered Header -->
+  <header class="li-header">
+    <div class="li-brand" (click)="switchMode('signin')" role="button" tabindex="0" (keydown.enter)="switchMode('signin')">
+      <img src="favicon.svg" alt="" class="li-logo-mark" width="44" height="44" />
+      <span class="li-logo-text">Outreach Desk</span>
     </div>
+  </header>
 
-    <div class="login-error" *ngIf="errorMessage">{{ errorMessage }}</div>
-
-    <form (ngSubmit)="submit()" class="login-form">
-      <div class="form-row">
-        <label class="field-label">Username</label>
-        <input
-          type="text"
-          class="input"
-          name="username"
-          [(ngModel)]="username"
-          placeholder="Enter your username (e.g. admin@demo#)"
-          autocomplete="username"
-          required />
+  <!-- Single Centered Card -->
+  <main class="li-main">
+    <!-- Sign In View -->
+    <section class="li-card signin-card" *ngIf="mode === 'signin'" aria-labelledby="signin-title">
+      <div class="card-top">
+        <h1 id="signin-title">Sign in</h1>
+        <p class="card-sub">Stay organized on your job outreach.</p>
       </div>
 
-      <div class="form-row">
-        <label class="field-label">Password</label>
-        <input
-          type="password"
-          class="input"
-          name="password"
-          [(ngModel)]="password"
-          placeholder="Enter your password"
-          autocomplete="current-password"
-          required />
-      </div>
+      <div class="li-error" *ngIf="errorMessage" role="alert">{{ errorMessage }}</div>
 
-      <button type="submit" class="btn btn-primary login-btn" [disabled]="loading">
-        {{ loading ? 'Signing in...' : 'Sign In' }}
+      <form (ngSubmit)="submitLogin()" class="li-form">
+        <div class="li-field">
+          <label for="login-username">Username</label>
+          <input
+            #loginUserInput
+            id="login-username"
+            type="text"
+            class="li-input"
+            name="loginUsername"
+            [(ngModel)]="username"
+            placeholder="Enter username"
+            autocomplete="username"
+            required />
+        </div>
+
+        <div class="li-field">
+          <label for="login-password">Password</label>
+          <div class="li-pw-wrap">
+            <input
+              id="login-password"
+              [type]="showPassword ? 'text' : 'password'"
+              class="li-input has-toggle"
+              name="loginPassword"
+              [(ngModel)]="password"
+              placeholder="Enter password"
+              autocomplete="current-password"
+              required />
+            <button
+              type="button"
+              class="li-show-btn"
+              (click)="showPassword = !showPassword"
+              [attr.aria-label]="showPassword ? 'Hide password' : 'Show password'">
+              {{ showPassword ? 'Hide' : 'Show' }}
+            </button>
+          </div>
+        </div>
+
+        <button type="submit" class="pill-btn solid" [disabled]="loading">
+          {{ loading ? 'Signing in...' : 'Sign in' }}
+        </button>
+      </form>
+
+      <div class="li-divider"><span>or</span></div>
+
+      <button type="button" class="pill-btn outline" (click)="switchMode('signup')">
+        Create user
       </button>
-    </form>
-  </div>
+
+      <p class="li-below">
+        New to Outreach Desk?
+        <button type="button" class="inline-link" (click)="switchMode('signup')">Join now</button>
+      </p>
+    </section>
+
+    <!-- Create User View -->
+    <section class="li-card signup-card" *ngIf="mode === 'signup'" aria-labelledby="signup-title">
+      <div class="card-top">
+        <h1 id="signup-title">Create account</h1>
+        <p class="card-sub">Set up your private recruiter outreach workspace.</p>
+      </div>
+
+      <div class="li-error" *ngIf="regErrorMessage" role="alert">{{ regErrorMessage }}</div>
+
+      <form (ngSubmit)="submitSignup()" class="li-form">
+        <div class="li-row">
+          <div class="li-field">
+            <label for="reg-fullname">Full name</label>
+            <input
+              #regNameInput
+              id="reg-fullname"
+              type="text"
+              class="li-input"
+              name="regFullName"
+              [(ngModel)]="regFullName"
+              placeholder="Your name"
+              autocomplete="name" />
+          </div>
+
+          <div class="li-field">
+            <label for="reg-username">Username</label>
+            <input
+              id="reg-username"
+              type="text"
+              class="li-input"
+              name="regUsername"
+              [(ngModel)]="regUsername"
+              placeholder="Choose username"
+              autocomplete="username"
+              required />
+          </div>
+        </div>
+
+        <div class="li-row">
+          <div class="li-field">
+            <label for="reg-password">Password (6+ chars)</label>
+            <div class="li-pw-wrap">
+              <input
+                id="reg-password"
+                [type]="showRegPassword ? 'text' : 'password'"
+                class="li-input has-toggle"
+                name="regPassword"
+                [(ngModel)]="regPassword"
+                placeholder="Min. 6 characters"
+                autocomplete="new-password"
+                required />
+              <button
+                type="button"
+                class="li-show-btn"
+                (click)="showRegPassword = !showRegPassword"
+                [attr.aria-label]="showRegPassword ? 'Hide password' : 'Show password'">
+                {{ showRegPassword ? 'Hide' : 'Show' }}
+              </button>
+            </div>
+          </div>
+
+          <div class="li-field">
+            <label for="reg-confirm">Confirm password</label>
+            <input
+              id="reg-confirm"
+              [type]="showRegPassword ? 'text' : 'password'"
+              class="li-input"
+              name="regConfirmPassword"
+              [(ngModel)]="regConfirmPassword"
+              placeholder="Repeat password"
+              autocomplete="new-password"
+              required />
+          </div>
+        </div>
+
+        <div class="li-row">
+          <div class="li-field">
+            <label for="reg-company">Current company <span class="opt">(optional)</span></label>
+            <input
+              id="reg-company"
+              type="text"
+              class="li-input"
+              name="regCompany"
+              [(ngModel)]="regCompany"
+              placeholder="Auto-blocked" />
+          </div>
+
+          <div class="li-field">
+            <label for="reg-domain">Company domain <span class="opt">(optional)</span></label>
+            <input
+              id="reg-domain"
+              type="text"
+              class="li-input"
+              name="regCompanyDomain"
+              [(ngModel)]="regCompanyDomain"
+              placeholder="company.com" />
+          </div>
+        </div>
+
+        <p class="li-legal">
+          New accounts start in Simulation Mode — no emails leave your inbox until you turn on Live Sending.
+        </p>
+
+        <button type="submit" class="pill-btn solid" [disabled]="regLoading">
+          {{ regLoading ? 'Creating account...' : 'Create account' }}
+        </button>
+      </form>
+
+      <p class="li-below">
+        Already have an account?
+        <button type="button" class="inline-link" (click)="switchMode('signin')">Sign in</button>
+      </p>
+    </section>
+  </main>
 </div>

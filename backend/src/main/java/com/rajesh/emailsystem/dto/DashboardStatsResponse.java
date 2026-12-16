@@ -6,6 +6,9 @@ public record DashboardStatsResponse(
         long sentContacts,
         long failedContacts,
         long skippedContacts,
-        long totalLogs
+        long totalLogs,
+        long sentToday,
+        int dailySendLimit,
+        long followUpDueCount
 ) {
 }

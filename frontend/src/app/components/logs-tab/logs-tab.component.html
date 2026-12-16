@@ -1,8 +1,8 @@
 <div class="card">
   <div class="logs-header">
     <div>
-      <h3>Email Send History & Audit Logs</h3>
-      <p class="hint">Showing up to 500 most recent send attempts (live and simulated).</p>
+      <h3>Email Send History &amp; Audit Logs</h3>
+      <p class="hint">Showing up to 500 most recent send attempts (live and simulated). Click any row's View button to inspect in a slide-over drawer.</p>
     </div>
     <div class="actions">
       <input
@@ -17,74 +17,104 @@
         <option value="SIMULATED">Simulated</option>
         <option value="FAILED">Failed</option>
       </select>
+      <button class="btn btn-outline btn-sm" (click)="exportCsv()" [disabled]="filteredLogs.length === 0">Export CSV</button>
       <button class="btn btn-outline btn-sm" (click)="loadLogs()">Refresh</button>
       <button class="btn btn-danger btn-sm" (click)="clearLogs()" [disabled]="logs.length === 0">Clear Logs</button>
     </div>
   </div>
 
-  <div class="logs-layout">
-    <div class="table-wrapper">
-      <table class="data-table">
-        <thead>
-          <tr>
-            <th>Time</th>
-            <th>Recipient</th>
-            <th>Subject</th>
-            <th>Attachment</th>
-            <th>Status</th>
-            <th>Inspect</th>
-          </tr>
-        </thead>
-        <tbody>
-          <tr *ngIf="loading">
-            <td colspan="6" class="empty-cell">Loading logs...</td>
-          </tr>
-          <tr *ngIf="!loading && filteredLogs.length === 0">
-            <td colspan="6" class="empty-cell">
-              {{ logs.length === 0 ? 'No emails sent or simulated yet.' : 'No send logs match your search.' }}
-            </td>
-          </tr>
-          <tr *ngFor="let log of pagedLogs" [class.selected-row]="selectedLog?.id === log.id">
-            <td>{{ log.sentAt | date:'short' }}</td>
-            <td>
-              <strong>{{ log.recipientEmail }}</strong>
-              <div class="sub-text">{{ log.recipientName }} · {{ log.companyName }}</div>
-            </td>
-            <td class="subj-cell">{{ log.subject }}</td>
-            <td>{{ log.attachmentName || 'None' }}</td>
-            <td>
-              <span [class]="badgeClass(log.status)">{{ log.status }}</span>
-              <div class="err-text" *ngIf="log.errorMessage">{{ log.errorMessage }}</div>
-            </td>
-            <td>
-              <button class="btn btn-outline btn-sm" (click)="selectedLog = log">View</button>
-            </td>
-          </tr>
-        </tbody>
-      </table>
-    </div>
+  <div class="table-wrapper">
+    <table class="data-table">
+      <thead>
+        <tr>
+          <th>Time</th>
+          <th>Recipient</th>
+          <th>Subject</th>
+          <th>Attachment</th>
+          <th>Status</th>
+          <th>Actions</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr *ngIf="loading">
+          <td colspan="6" class="empty-cell">Loading logs...</td>
+        </tr>
+        <tr *ngIf="!loading && filteredLogs.length === 0">
+          <td colspan="6" class="empty-cell">
+            {{ logs.length === 0 ? 'No emails sent or simulated yet.' : 'No send logs match your search.' }}
+          </td>
+        </tr>
+        <tr *ngFor="let log of pagedLogs" [class.selected-row]="selectedLog?.id === log.id">
+          <td>{{ log.sentAt | date:'short' }}</td>
+          <td>
+            <strong>{{ log.recipientEmail }}</strong>
+            <div class="sub-text">{{ log.recipientName }} · {{ log.companyName }}</div>
+          </td>
+          <td class="subj-cell">{{ log.subject }}</td>
+          <td>{{ log.attachmentName || 'None' }}</td>
+          <td>
+            <span [class]="badgeClass(log.status)">{{ log.status }}</span>
+            <div class="err-text" *ngIf="log.errorMessage">{{ log.errorMessage }}</div>
+          </td>
+          <td class="actions-cell">
+            <button class="btn btn-outline btn-sm" (click)="selectedLog = log">View</button>
+            <button
+              *ngIf="log.status === 'FAILED'"
+              class="btn btn-primary btn-sm"
+              (click)="retryLog(log)"
+              [disabled]="retryingId === log.id">
+              {{ retryingId === log.id ? 'Retrying...' : 'Retry' }}
+            </button>
+          </td>
+        </tr>
+      </tbody>
+    </table>
+  </div>
 
-    <app-pagination
-      [totalItems]="filteredLogs.length"
-      [currentPage]="currentPage"
-      [pageSize]="pageSize"
-      (pageChange)="currentPage = $event"
-      (pageSizeChange)="pageSize = $event">
-    </app-pagination>
+  <app-pagination
+    [totalItems]="filteredLogs.length"
+    [currentPage]="currentPage"
+    [pageSize]="pageSize"
+    (pageChange)="currentPage = $event"
+    (pageSizeChange)="pageSize = $event">
+  </app-pagination>
+</div>
 
-    <div class="detail-pane" *ngIf="selectedLog">
-      <div class="detail-header">
+<!-- Right-side Slide-Over Drawer for Rendered Email Details -->
+<div class="drawer-backdrop" *ngIf="selectedLog" (click)="selectedLog = null">
+  <aside class="drawer-panel" (click)="$event.stopPropagation()" role="dialog" aria-label="Rendered email details">
+    <div class="drawer-header">
+      <div>
         <h4>Rendered Email Details</h4>
+        <div class="drawer-sub">{{ selectedLog.sentAt | date:'medium' }}</div>
+      </div>
+      <div class="drawer-header-actions">
+        <button
+          *ngIf="selectedLog.status === 'FAILED'"
+          class="btn btn-primary btn-sm"
+          (click)="retryLog(selectedLog)"
+          [disabled]="retryingId === selectedLog.id">
+          {{ retryingId === selectedLog.id ? 'Retrying...' : 'Retry Send' }}
+        </button>
         <button class="btn btn-outline btn-sm" (click)="selectedLog = null">Close</button>
       </div>
-      <div class="detail-meta">
-        <div><strong>To:</strong> {{ selectedLog.recipientEmail }}</div>
-        <div><strong>Subject:</strong> {{ selectedLog.subject }}</div>
-        <div><strong>Status:</strong> {{ selectedLog.status }}</div>
-        <div *ngIf="selectedLog.attachmentName"><strong>Attachment:</strong> {{ selectedLog.attachmentName }}</div>
-        <div class="err-text" *ngIf="selectedLog.errorMessage"><strong>Error:</strong> {{ selectedLog.errorMessage }}</div>
+    </div>
+
+    <div class="drawer-content">
+      <dl class="detail-meta">
+        <div class="meta-row"><dt>To</dt><dd>{{ selectedLog.recipientEmail }}</dd></div>
+        <div class="meta-row"><dt>Recipient</dt><dd>{{ selectedLog.recipientName }} · {{ selectedLog.companyName }}</dd></div>
+        <div class="meta-row"><dt>Subject</dt><dd>{{ selectedLog.subject }}</dd></div>
+        <div class="meta-row"><dt>Status</dt><dd><span [class]="badgeClass(selectedLog.status)">{{ selectedLog.status }}</span></dd></div>
+        <div class="meta-row" *ngIf="selectedLog.attachmentName"><dt>Attachment</dt><dd>{{ selectedLog.attachmentName }}</dd></div>
+      </dl>
+
+      <div class="drawer-error" *ngIf="selectedLog.errorMessage">
+        <strong>Error:</strong> {{ selectedLog.errorMessage }}
       </div>
+
+      <div class="body-label">Rendered Message Body</div>
       <pre class="detail-body">{{ selectedLog.renderedBody }}</pre>
     </div>
-  </div>
+  </aside>
 </div>

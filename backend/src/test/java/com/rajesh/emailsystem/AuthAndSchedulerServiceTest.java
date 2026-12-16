@@ -38,7 +38,7 @@ class AuthAndSchedulerServiceTest {
         AppUser admin = new AppUser();
         admin.setId(1L);
         admin.setUsername("admin@demo#");
-        admin.setPasswordHash(encoder.encode("admin@erikjfh45689!"));
+        admin.setPasswordHash(encoder.encode("test-admin-pass-123"));
         admin.setRole(UserRole.ADMIN);
         admin.setStatus(AccountStatus.ACTIVE);
 
@@ -49,7 +49,7 @@ class AuthAndSchedulerServiceTest {
                 userRepo, smtpRepo, templateRepo, contactRepo, logRepo, scheduleRepo,
                 smtpService, templateService, resumeService, encoder, tokenService);
 
-        LoginResponse login = authService.login(new LoginRequest("admin@demo#", "admin@erikjfh45689!"));
+        LoginResponse login = authService.login(new LoginRequest("admin@demo#", "test-admin-pass-123"));
         assertNotNull(login.token());
         assertEquals(UserRole.ADMIN, login.user().role());
         assertTrue(tokenService.verifyToken(login.token()).isPresent());
@@ -164,6 +164,7 @@ class AuthAndSchedulerServiceTest {
         savedSchedule.setDryRunOverride(true);
 
         when(scheduleRepo.findByIdAndUserId(10L, 2L)).thenReturn(Optional.of(savedSchedule));
+        when(scheduleRepo.findById(10L)).thenReturn(Optional.of(savedSchedule));
         when(contactRepo.findByUserIdAndStatusOrderByIdAsc(2L, ContactStatus.PENDING))
                 .thenReturn(List.of(matchDate, wrongDate));
         when(dispatchService.tryLockBatch(2L)).thenReturn(true);
@@ -198,5 +199,150 @@ class AuthAndSchedulerServiceTest {
         assertFalse(due.isEnabled());
         assertEquals(ScheduleStatus.PAUSED, due.getStatus());
         verify(dispatchService, never()).executeBatchSync(eq(suspendedUser), any(), any(), any());
+    }
+
+    @Test
+    void enforcesSchedulerEdgeCasesAndProtectsRunningSchedules() {
+        ScheduledCampaignRepository scheduleRepo = Mockito.mock(ScheduledCampaignRepository.class);
+        RecruiterContactRepository contactRepo = Mockito.mock(RecruiterContactRepository.class);
+        EmailDispatchService dispatchService = Mockito.mock(EmailDispatchService.class);
+        MailSchedulerService scheduler = new MailSchedulerService(scheduleRepo, contactRepo, dispatchService);
+
+        when(scheduleRepo.save(any(ScheduledCampaign.class))).thenAnswer(inv -> {
+            ScheduledCampaign s = inv.getArgument(0);
+            if (s.getId() == null) s.setId(20L);
+            return s;
+        });
+
+        AppUser user = new AppUser();
+        user.setId(5L);
+        user.setUsername("scheduser");
+        user.setStatus(AccountStatus.ACTIVE);
+
+        // Reject past ONE_TIME schedule
+        ScheduleRequest pastOneTime = new ScheduleRequest(
+                "Past Job", ScheduleTargetMode.ALL_PENDING, "", "", null, List.of(),
+                50, 3000, ScheduleType.ONE_TIME, Instant.now().minusSeconds(3600),
+                null, null, null, "Asia/Kolkata", true, true);
+        assertThrows(IllegalArgumentException.class, () -> scheduler.createSchedule(user, pastOneTime));
+
+        // Reject invalid timezone
+        ScheduleRequest badZone = new ScheduleRequest(
+                "Bad Zone", ScheduleTargetMode.ALL_PENDING, "", "", null, List.of(),
+                50, 3000, ScheduleType.DAILY, null, "09:30", null, null, "Invalid/Zone", true, true);
+        assertThrows(IllegalArgumentException.class, () -> scheduler.createSchedule(user, badZone));
+
+        // Clamp maxCount to 500
+        ScheduleResponse clamped = scheduler.createSchedule(user, new ScheduleRequest(
+                "Big Batch", ScheduleTargetMode.ALL_PENDING, "", "", null, List.of(),
+                5000, 3000, ScheduleType.DAILY, null, "09:30", null, null, "Asia/Kolkata", true, true));
+        assertEquals(500, clamped.maxCount());
+
+        // Block edit/toggle/delete while RUNNING
+        ScheduledCampaign running = new ScheduledCampaign();
+        running.setId(30L);
+        running.setUser(user);
+        running.setScheduleName("In Flight");
+        running.setStatus(ScheduleStatus.RUNNING);
+        running.setEnabled(true);
+        running.setScheduleType(ScheduleType.DAILY);
+        when(scheduleRepo.findByIdAndUserId(30L, 5L)).thenReturn(Optional.of(running));
+
+        ScheduleRequest validReq = new ScheduleRequest(
+                "In Flight", ScheduleTargetMode.ALL_PENDING, "", "", null, List.of(),
+                50, 3000, ScheduleType.DAILY, null, "09:30", null, null, "Asia/Kolkata", true, true);
+        assertThrows(IllegalStateException.class, () -> scheduler.updateSchedule(user, 30L, validReq));
+        assertThrows(IllegalStateException.class, () -> scheduler.toggleSchedule(user, 30L, false));
+        assertThrows(IllegalStateException.class, () -> scheduler.deleteSchedule(user, 30L));
+
+        // Safe parsing of malformed selectedRecruiterIds
+        ScheduledCampaign corrupt = new ScheduledCampaign();
+        corrupt.setId(31L);
+        corrupt.setSelectedRecruiterIds("10, bad, 20, ");
+        assertEquals(List.of(10L, 20L), ScheduleResponse.fromEntity(corrupt).selectedRecruiterIds());
+
+        // Manual run on COMPLETED schedule preserves COMPLETED status on success
+        ScheduledCampaign completed = new ScheduledCampaign();
+        completed.setId(32L);
+        completed.setUser(user);
+        completed.setScheduleName("Done Once");
+        completed.setScheduleType(ScheduleType.ONE_TIME);
+        completed.setEnabled(false);
+        completed.setStatus(ScheduleStatus.COMPLETED);
+        completed.setTargetMode(ScheduleTargetMode.ALL_PENDING);
+        completed.setScheduledAt(Instant.now().minusSeconds(600));
+        when(scheduleRepo.findByIdAndUserId(32L, 5L)).thenReturn(Optional.of(completed));
+        when(scheduleRepo.findById(32L)).thenReturn(Optional.of(completed));
+        RecruiterContact pending = new RecruiterContact();
+        pending.setId(99L);
+        pending.setEmail("hr@example.org");
+        pending.setStatus(ContactStatus.PENDING);
+        when(contactRepo.findByUserIdAndStatusOrderByIdAsc(5L, ContactStatus.PENDING)).thenReturn(List.of(pending));
+        when(dispatchService.tryLockBatch(5L)).thenReturn(true);
+        when(dispatchService.executeBatchSync(eq(user), eq(List.of(pending)), any(), any()))
+                .thenReturn(new EmailDispatchService.BatchRunSummary(1, 1, 0, 0, "Sent: 1, Failed: 0"));
+        scheduler.runNow(user, 32L);
+        assertEquals(ScheduleStatus.COMPLETED, completed.getStatus());
+
+        // Aborted scheduled run marks FAILED instead of COMPLETED
+        ScheduledCampaign abortedDue = new ScheduledCampaign();
+        abortedDue.setId(33L);
+        abortedDue.setUser(user);
+        abortedDue.setScheduleName("No SMTP");
+        abortedDue.setScheduleType(ScheduleType.ONE_TIME);
+        abortedDue.setEnabled(true);
+        abortedDue.setStatus(ScheduleStatus.ACTIVE);
+        abortedDue.setNextRunAt(Instant.now().minusSeconds(10));
+        when(scheduleRepo.findByEnabledTrueAndNextRunAtLessThanEqual(any(Instant.class)))
+                .thenReturn(List.of(abortedDue));
+        when(scheduleRepo.findById(33L)).thenReturn(Optional.of(abortedDue));
+        when(dispatchService.executeBatchSync(eq(user), eq(List.of(pending)), any(), any()))
+                .thenReturn(new EmailDispatchService.BatchRunSummary(1, 0, 1, 0, "Aborted: SMTP username or App Password is not configured."));
+        scheduler.processDueSchedules();
+        assertEquals(ScheduleStatus.FAILED, abortedDue.getStatus());
+        assertFalse(abortedDue.isEnabled());
+        assertNull(abortedDue.getNextRunAt());
+    }
+
+    @Test
+    void revokesTokenAfterPasswordChangeAndSyncsExactBlockedDomainTokens() {
+        TokenService tokenService = new TokenService("test-secret-key-for-unit-tests-123456", 24);
+        AppUser user = new AppUser();
+        user.setId(9L);
+        user.setUsername("bob");
+        user.setPasswordHash("$2a$10$oldhashvalue0000000000000000000000000000000000");
+
+        String token = tokenService.issueToken(user);
+        TokenService.TokenClaims claims = tokenService.verifyToken(token).orElseThrow();
+        assertTrue(tokenService.matchesPasswordVersion(claims, user));
+
+        user.setPasswordHash("$2a$10$newhashvalue0000000000000000000000000000000000");
+        assertFalse(tokenService.matchesPasswordVersion(claims, user));
+
+        // Exact token sync: "myacme.com" must not block adding "acme.com"
+        AppUserRepository userRepo = Mockito.mock(AppUserRepository.class);
+        SmtpSettingsRepository smtpRepo = Mockito.mock(SmtpSettingsRepository.class);
+        EmailTemplateConfigRepository templateRepo = Mockito.mock(EmailTemplateConfigRepository.class);
+        RecruiterContactRepository contactRepo = Mockito.mock(RecruiterContactRepository.class);
+        EmailSendLogRepository logRepo = Mockito.mock(EmailSendLogRepository.class);
+        ScheduledCampaignRepository scheduleRepo = Mockito.mock(ScheduledCampaignRepository.class);
+        SmtpSettingsService smtpService = Mockito.mock(SmtpSettingsService.class);
+        TemplateService templateService = Mockito.mock(TemplateService.class);
+        ResumeStorageService resumeService = Mockito.mock(ResumeStorageService.class);
+
+        SmtpSettings existingSmtp = new SmtpSettings();
+        existingSmtp.setBlockedDomains("myacme.com");
+        user.setCurrentCompanyDomain("acme.com");
+        when(userRepo.save(user)).thenReturn(user);
+        when(smtpService.getOrCreateEntity(user)).thenReturn(existingSmtp);
+
+        AuthService authService = new AuthService(
+                userRepo, smtpRepo, templateRepo, contactRepo, logRepo, scheduleRepo,
+                smtpService, templateService, resumeService, new BCryptPasswordEncoder(), tokenService);
+        authService.updateOwnProfile(user, new UserSelfProfileUpdateRequest(null, null, "acme.com", null, "Python, Java", "Bengaluru", 4));
+        assertEquals("myacme.com, acme.com", existingSmtp.getBlockedDomains());
+        assertEquals("Python, Java", user.getTargetRoles());
+        assertEquals("Bengaluru", user.getPreferredLocations());
+        assertEquals(4, user.getYearsExperience());
     }
 }

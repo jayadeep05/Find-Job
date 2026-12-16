@@ -1,0 +1,18 @@
+services:
+  outreach-desk:
+    build: .
+    container_name: outreach-desk
+    restart: unless-stopped
+    env_file:
+      - .env
+    ports:
+      - "127.0.0.1:8080:8080"
+    volumes:
+      - outreach_data:/app/data
+      - outreach_uploads:/app/uploads
+      - outreach_pdfs:/app/pdf-archive
+
+volumes:
+  outreach_data:
+  outreach_uploads:
+  outreach_pdfs:

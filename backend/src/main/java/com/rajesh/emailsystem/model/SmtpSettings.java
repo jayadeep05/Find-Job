@@ -1,6 +1,7 @@
 package com.rajesh.emailsystem.model;
 
 import com.fasterxml.jackson.annotation.JsonIgnore;
+import com.rajesh.emailsystem.security.SmtpPasswordEncryptor;
 import jakarta.persistence.*;
 
 import java.time.Instant;
@@ -26,11 +27,12 @@ public class SmtpSettings {
     @Column(length = 320)
     private String username = "";
 
-    @Column(length = 300)
+    @Convert(converter = SmtpPasswordEncryptor.class)
+    @Column(length = 1024)
     private String password = "";
 
     @Column(length = 150)
-    private String senderDisplayName = "Rajesh Kumar Chaudhari";
+    private String senderDisplayName = "";
 
     private boolean startTlsEnabled = true;
 
@@ -44,7 +46,7 @@ public class SmtpSettings {
     private int delayBetweenEmailsMs = 3000;
 
     @Column(length = 1000)
-    private String blockedDomains = "novelpatterns.com";
+    private String blockedDomains = "";
 
     private Instant updatedAt;
 

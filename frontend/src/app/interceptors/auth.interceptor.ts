@@ -7,14 +7,16 @@ export const authInterceptor: HttpInterceptorFn = (req, next) => {
   const auth = inject(AuthService);
   const token = auth.token;
 
-  const authReq = token && req.url.startsWith('/api') && !req.url.startsWith('/api/auth/login')
+  const isPublicAuth = req.url.startsWith('/api/auth/login') || req.url.startsWith('/api/auth/register');
+
+  const authReq = token && req.url.startsWith('/api') && !isPublicAuth
     ? req.clone({ setHeaders: { Authorization: `Bearer ${token}` } })
     : req;
 
   return next(authReq).pipe(
     catchError((err: HttpErrorResponse) => {
       const msg = String(err.error?.message || '').toLowerCase();
-      if (!req.url.startsWith('/api/auth/login')
+      if (!isPublicAuth
           && (err.status === 401 || (err.status === 403 && msg.includes('suspended')))) {
         auth.logout();
       }

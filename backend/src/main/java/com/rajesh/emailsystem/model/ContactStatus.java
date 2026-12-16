@@ -4,5 +4,8 @@ public enum ContactStatus {
     PENDING,
     SENT,
     FAILED,
-    SKIPPED
+    SKIPPED,
+    REPLIED,
+    INTERVIEWING,
+    DO_NOT_CONTACT
 }

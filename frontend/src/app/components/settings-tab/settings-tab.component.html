@@ -1,100 +1,129 @@
-<div class="settings-grid">
-  <div class="card">
-    <div class="card-header">
-      <div>
-        <h3>Your SMTP Server &amp; Dispatch Settings</h3>
-        <div style="font-size: 12px; color: var(--text-muted);" *ngIf="auth.currentUser">
-          Account: <strong>{{ auth.currentUser.username }}</strong>
+<div class="settings-layout">
+  <div class="settings-grid">
+    <!-- Left: SMTP Connection & Mode -->
+    <section class="card">
+      <div class="card-header">
+        <div>
+          <h3>Your SMTP Server &amp; Dispatch Settings</h3>
+          <div class="hint-inline" *ngIf="auth.currentUser">
+            Account: <strong>{{ auth.currentUser.username }}</strong>
+          </div>
+        </div>
+        <div class="preset-group" role="group" aria-label="SMTP provider presets">
+          <button
+            type="button"
+            class="btn btn-sm"
+            [ngClass]="activePreset === 'gmail' ? 'btn-primary' : 'btn-outline'"
+            (click)="applyGmailPreset()">
+            Gmail
+          </button>
+          <button
+            type="button"
+            class="btn btn-sm"
+            [ngClass]="activePreset === 'outlook' ? 'btn-primary' : 'btn-outline'"
+            (click)="applyOutlookPreset()">
+            Outlook
+          </button>
         </div>
       </div>
-      <button class="btn btn-outline btn-sm" (click)="applyGmailPreset()">Use Gmail Preset</button>
-    </div>
 
-    <div class="form-grid">
-      <div>
-        <label class="field-label">SMTP Host</label>
-        <input class="input" [(ngModel)]="settings.host" placeholder="smtp.gmail.com" />
+      <div class="form-grid">
+        <div>
+          <label class="field-label">Email Address (SMTP Username)</label>
+          <input class="input" [(ngModel)]="settings.username" placeholder="you@gmail.com" />
+        </div>
+        <div>
+          <label class="field-label">App Password</label>
+          <input
+            type="password"
+            class="input"
+            [(ngModel)]="settings.password"
+            placeholder="16-character App Password (encrypted at rest)" />
+        </div>
+        <div>
+          <label class="field-label">Sender Display Name</label>
+          <input class="input" [(ngModel)]="settings.senderDisplayName" placeholder="Your full name" />
+        </div>
+        <div>
+          <label class="field-label">Delay Between Emails (seconds)</label>
+          <input
+            type="number"
+            class="input"
+            [(ngModel)]="delaySeconds"
+            min="0.5"
+            max="60"
+            step="0.5" />
+        </div>
+        <div class="span-2">
+          <label class="field-label">Blocked Emails / Domains (Never Send)</label>
+          <input
+            class="input"
+            [(ngModel)]="settings.blockedDomains"
+            placeholder="company.com, hr@company.com" />
+        </div>
       </div>
-      <div>
-        <label class="field-label">SMTP Port</label>
-        <input type="number" class="input" [(ngModel)]="settings.port" />
-      </div>
-      <div>
-        <label class="field-label">Email Address (SMTP Username)</label>
-        <input class="input" [(ngModel)]="settings.username" placeholder="rajeshkumar76249@gmail.com" />
-      </div>
-      <div>
-        <label class="field-label">App Password</label>
-        <input
-          type="password"
-          class="input"
-          [(ngModel)]="settings.password"
-          placeholder="16-character Gmail App Password" />
-      </div>
-      <div>
-        <label class="field-label">Sender Display Name</label>
-        <input class="input" [(ngModel)]="settings.senderDisplayName" />
-      </div>
-      <div>
-        <label class="field-label">Default Delay Between Emails (ms)</label>
-        <input type="number" class="input" [(ngModel)]="settings.delayBetweenEmailsMs" min="500" max="60000" />
-      </div>
-      <div class="span-2">
-        <label class="field-label">Blocked Emails / Domains (Never Send)</label>
-        <input
-          class="input"
-          [(ngModel)]="settings.blockedDomains"
-          placeholder="novelpatterns.com, hr@novelpatterns.com" />
-      </div>
-    </div>
 
-    <div class="toggles-box">
-      <label class="toggle-item">
-        <input type="checkbox" [(ngModel)]="settings.startTlsEnabled" />
-        <span>Enable STARTTLS (Port 587)</span>
-      </label>
-      <label class="toggle-item">
-        <input type="checkbox" [(ngModel)]="settings.sslEnabled" />
-        <span>Enable SSL (Port 465)</span>
-      </label>
-      <label class="toggle-item dry-run-toggle">
-        <input type="checkbox" [(ngModel)]="settings.dryRunMode" />
-        <span>
-          <strong>Dry-Run / Simulation Mode</strong> (Logs emails safely without actually sending via SMTP)
-        </span>
-      </label>
-    </div>
+      <!-- Advanced Connection Settings Toggle -->
+      <div class="advanced-wrap">
+        <button type="button" class="advanced-toggle" (click)="showAdvanced = !showAdvanced">
+          <span>{{ showAdvanced ? '▾' : '▸' }} Advanced connection settings</span>
+          <span class="advanced-summary">
+            {{ settings.host }}:{{ settings.port }} · {{ settings.sslEnabled ? 'SSL' : (settings.startTlsEnabled ? 'STARTTLS' : 'Plain') }}
+          </span>
+        </button>
 
-    <div class="actions-row">
-      <button class="btn btn-primary" (click)="save()" [disabled]="saving">
-        {{ saving ? 'Saving...' : 'Save Settings' }}
-      </button>
-      <button class="btn btn-outline" (click)="testConnection()" [disabled]="testing">
-        {{ testing ? 'Testing...' : 'Test SMTP Connection' }}
-      </button>
-    </div>
-  </div>
+        <div class="advanced-body" *ngIf="showAdvanced">
+          <div class="form-grid compact-grid">
+            <div>
+              <label class="field-label">SMTP Host</label>
+              <input class="input" [(ngModel)]="settings.host" placeholder="smtp.gmail.com" />
+            </div>
+            <div>
+              <label class="field-label">SMTP Port</label>
+              <input type="number" class="input" [(ngModel)]="settings.port" min="1" max="65535" />
+            </div>
+          </div>
+          <div class="tls-row">
+            <label class="toggle-item">
+              <input type="checkbox" [ngModel]="settings.startTlsEnabled" (ngModelChange)="onStartTlsToggle($event)" />
+              <span>Enable STARTTLS (Port 587)</span>
+            </label>
+            <label class="toggle-item">
+              <input type="checkbox" [ngModel]="settings.sslEnabled" (ngModelChange)="onSslToggle($event)" />
+              <span>Enable SSL (Port 465)</span>
+            </label>
+          </div>
+        </div>
+      </div>
 
-  <div class="card guide-card">
-    <h3>Gmail App Password Setup Guide</h3>
-    <ol class="guide-list">
-      <li>Open your Google Account security settings (<strong>myaccount.google.com/security</strong>).</li>
-      <li>Ensure <strong>2-Step Verification</strong> is turned ON.</li>
-      <li>Search for <strong>App passwords</strong> in your Google Account.</li>
-      <li>Create a new App Password named <em>Recruiter Mailer</em> and copy the 16-character code.</li>
-      <li>Paste that 16-character App Password above (never use your regular Gmail login password).</li>
-      <li>Click <strong>Save Settings</strong>, then click <strong>Test SMTP Connection</strong>.</li>
-      <li>Once verified, uncheck <strong>Dry-Run Mode</strong> when you are ready to send real emails.</li>
-    </ol>
-    <div class="warning-box">
-      <strong>Deliverability Tip:</strong> Free Gmail accounts allow up to ~500 emails/day, but sending 40–60 emails per batch with a 3–5 second delay helps avoid spam filters.
-    </div>
+      <div class="toggles-box">
+        <label class="toggle-item">
+          <input type="checkbox" [(ngModel)]="settings.dryRunMode" />
+          <span>
+            <strong>Simulation Mode (Dry-Run)</strong> — logs emails safely without sending via SMTP
+          </span>
+        </label>
+      </div>
 
-    <div style="margin-top: 18px; padding-top: 14px; border-top: 1px solid var(--border);">
-      <h3 style="margin: 0 0 10px; font-size: 15.5px;">Account &amp; Current Company Protection</h3>
-      <p style="margin: 0 0 10px; font-size: 12.5px; color: var(--text-muted);">
-        Emails matching your current company or company domain are blocked from <strong>both</strong> batch sending and test mail.
-      </p>
+      <div class="actions-row align-end">
+        <button class="btn btn-primary" (click)="save()" [disabled]="saving">
+          {{ saving ? 'Saving...' : 'Save Settings' }}
+        </button>
+        <button class="btn btn-outline" (click)="testConnection()" [disabled]="testing">
+          {{ testing ? 'Testing...' : 'Test SMTP Connection' }}
+        </button>
+      </div>
+    </section>
+
+    <!-- Right: Profile & Current Company Protection -->
+    <section class="card">
+      <div class="card-header">
+        <div>
+          <h3>Account &amp; Current Company Protection</h3>
+          <div class="hint-inline">Matches are blocked from both batch sending and test emails.</div>
+        </div>
+      </div>
+
       <div class="form-grid">
         <div>
           <label class="field-label">Full Name</label>
@@ -106,16 +135,71 @@
         </div>
         <div>
           <label class="field-label">Current Company Name</label>
-          <input class="input" [(ngModel)]="currentCompany" placeholder="e.g. Novel Patterns" />
+          <input class="input" [(ngModel)]="currentCompany" placeholder="e.g. Acme Corp" />
         </div>
         <div>
           <label class="field-label">Current Company Domain(s)</label>
-          <input class="input" [(ngModel)]="currentCompanyDomain" placeholder="e.g. novelpatterns.com" />
+          <input class="input" [(ngModel)]="currentCompanyDomain" placeholder="e.g. acmecorp.com" />
+        </div>
+        <div class="span-2">
+          <label class="field-label">Target Role(s) (PDF Auto-Match)</label>
+          <input class="input" [(ngModel)]="targetRoles" placeholder="e.g. Python, Java Backend, Frontend" />
+        </div>
+        <div>
+          <label class="field-label">Preferred Place(s) (PDF Auto-Match)</label>
+          <input class="input" [(ngModel)]="preferredLocations" placeholder="e.g. Bengaluru, Hyderabad, Remote" />
+        </div>
+        <div>
+          <label class="field-label">My Years of Experience (PDF Auto-Match)</label>
+          <input type="number" class="input" [(ngModel)]="yearsExperience" min="0" max="40" placeholder="e.g. 4" />
         </div>
       </div>
-      <button class="btn btn-outline" (click)="saveProfile()" [disabled]="savingProfile">
-        {{ savingProfile ? 'Saving...' : 'Save Account & Company Blocklist' }}
-      </button>
-    </div>
+
+      <div class="safety-snapshot">
+        <div class="snap-tile">
+          <span class="snap-label">Delivery Mode</span>
+          <strong>{{ settings.dryRunMode ? 'Simulation' : 'Live SMTP' }}</strong>
+        </div>
+        <div class="snap-tile">
+          <span class="snap-label">SMTP Status</span>
+          <strong>{{ smtpReady ? 'Ready' : 'Needs Setup' }}</strong>
+        </div>
+        <div class="snap-tile">
+          <span class="snap-label">Daily Send Cap</span>
+          <strong>{{ dailySendLimit > 0 ? sentToday + ' / ' + dailySendLimit + ' today' : 'Unlimited' }}</strong>
+        </div>
+        <div class="snap-tile">
+          <span class="snap-label">Protected Rules</span>
+          <strong>{{ blockedCount }} blocked · {{ delaySecondsLabel }} pacing</strong>
+        </div>
+      </div>
+
+      <div class="warning-box">
+        <strong>Deliverability Tip:</strong> Free Gmail accounts allow up to ~500 emails/day. Keeping the daily cap at 50/day with a 3–5 second delay protects your sender reputation.
+      </div>
+
+      <div class="actions-row spaced-top align-end">
+        <button class="btn btn-primary" (click)="saveProfile()" [disabled]="savingProfile">
+          {{ savingProfile ? 'Saving...' : 'Save Account & Blocklist' }}
+        </button>
+      </div>
+    </section>
   </div>
+
+  <!-- Full-width Horizontal Setup Guide -->
+  <section class="card guide-card">
+    <div class="card-header compact">
+      <h3>Gmail &amp; Outlook App Password Guide</h3>
+      <span class="hint-inline">Required when connecting an inbox via SMTP — passwords are encrypted at rest with AES-256-GCM</span>
+    </div>
+    <ol class="guide-steps">
+      <li><span class="step-num">1</span><span>Open <strong>myaccount.google.com/security</strong> (or Microsoft Security)</span></li>
+      <li><span class="step-num">2</span><span>Ensure <strong>2-Step Verification</strong> is turned ON</span></li>
+      <li><span class="step-num">3</span><span>Search for <strong>App passwords</strong> in account settings</span></li>
+      <li><span class="step-num">4</span><span>Create one named <em>Outreach Desk</em> and copy the 16 characters</span></li>
+      <li><span class="step-num">5</span><span>Pick the <strong>Gmail</strong> or <strong>Outlook</strong> preset and paste the password</span></li>
+      <li><span class="step-num">6</span><span>Click <strong>Save Settings</strong>, then <strong>Test SMTP Connection</strong></span></li>
+      <li><span class="step-num">7</span><span>Uncheck <strong>Simulation Mode</strong> only when ready to send live</span></li>
+    </ol>
+  </section>
 </div>

@@ -1,135 +1,186 @@
-<div class="composer-grid">
-  <!-- Left: Template Editor -->
-  <div class="card">
-    <div class="card-header">
-      <h3>Email Template & Candidate Profile</h3>
-      <div class="header-actions">
-        <button class="btn btn-outline btn-sm" (click)="resetToDefault()">Reset Default</button>
-        <button class="btn btn-primary btn-sm" (click)="saveTemplate()" [disabled]="saving">
-          {{ saving ? 'Saving...' : 'Save Template' }}
-        </button>
-      </div>
+<div class="composer-shell">
+  <!-- Named Templates Library Bar -->
+  <section class="card tpl-bar">
+    <div class="tpl-chips">
+      <button
+        type="button"
+        class="tpl-chip"
+        *ngFor="let t of savedTemplates"
+        [class.active]="!creatingNew && selectedTemplateId === t.id"
+        (click)="selectTemplate(t)">
+        <span>{{ t.templateName }}</span>
+        <span class="default-dot" *ngIf="isDefault(t)" title="Default template">★</span>
+      </button>
+      <button type="button" class="tpl-chip add-chip" (click)="startNewTemplate()">
+        + New Template
+      </button>
     </div>
-
-    <div class="profile-grid">
-      <div>
-        <label class="field-label">Sender Name</label>
-        <input class="input" [(ngModel)]="template.senderName" (ngModelChange)="refreshPreview()" />
-      </div>
-      <div>
-        <label class="field-label">Target Role</label>
-        <input class="input" [(ngModel)]="template.targetRole" (ngModelChange)="refreshPreview()" />
-      </div>
-      <div>
-        <label class="field-label">Experience</label>
-        <input class="input" [(ngModel)]="template.yearsExperience" (ngModelChange)="refreshPreview()" />
-      </div>
-      <div>
-        <label class="field-label">Phone</label>
-        <input class="input" [(ngModel)]="template.senderPhone" (ngModelChange)="refreshPreview()" />
-      </div>
-      <div class="span-2">
-        <label class="field-label">Sender Email (Signature)</label>
-        <input class="input" [(ngModel)]="template.senderEmail" (ngModelChange)="refreshPreview()" />
-      </div>
+    <div class="tpl-bar-actions" *ngIf="!creatingNew && activeSavedTemplate as active">
+      <button type="button" class="btn btn-outline btn-sm" *ngIf="!isDefault(active)" (click)="setAsDefault()">
+        Set Default
+      </button>
+      <button type="button" class="btn btn-danger btn-sm" *ngIf="savedTemplates.length > 1" (click)="deleteActiveTemplate()">
+        Delete
+      </button>
     </div>
+  </section>
 
-    <div class="field-block">
-      <label class="field-label">Subject Template</label>
-      <input class="input" [(ngModel)]="template.subjectTemplate" (ngModelChange)="refreshPreview()" />
-    </div>
-
-    <div class="field-block">
-      <label class="field-label">Body Template</label>
-      <textarea
-        class="textarea body-textarea"
-        rows="16"
-        [(ngModel)]="template.bodyTemplate"
-        (ngModelChange)="refreshPreview()">
-      </textarea>
-    </div>
-
-    <div class="tokens-bar">
-      <span class="tokens-label">Placeholders:</span>
-      <code class="token-chip" *ngFor="let p of placeholders">{{ p }}</code>
-    </div>
-
-    <div class="resume-box">
-      <div class="resume-info">
-        <label class="checkbox-inline">
-          <input type="checkbox" [(ngModel)]="template.attachResume" />
-          <strong>Attach Resume</strong>
-        </label>
-        <span class="resume-meta" *ngIf="resumeInfo?.available">
-          Active: <strong>{{ resumeInfo?.fileName }}</strong> ({{ formatBytes(resumeInfo?.sizeBytes || 0) }})
-        </span>
-        <span class="resume-missing" *ngIf="!resumeInfo?.available">
-          No resume file loaded yet.
-        </span>
-      </div>
-      <label class="btn btn-outline btn-sm upload-btn">
-        {{ uploadingResume ? 'Uploading...' : 'Replace Resume PDF' }}
-        <input type="file" accept=".pdf,.doc,.docx" (change)="onResumeSelected($event)" hidden />
-      </label>
-    </div>
-  </div>
-
-  <!-- Right: Live Preview + Test Send -->
-  <div class="preview-stack">
-    <div class="card">
+  <div class="composer-grid">
+    <!-- Left: Template Editor -->
+    <div class="card editor-card">
       <div class="card-header">
-        <h3>Live Email Preview</h3>
-        <button class="btn btn-outline btn-sm" (click)="refreshPreview()">Refresh</button>
+        <h3>{{ creatingNew ? 'Create Named Template' : 'Edit Email Template' }}</h3>
+        <div class="header-actions">
+          <span class="unsaved-pill" *ngIf="hasUnsavedChanges">Unsaved changes</span>
+          <button class="btn btn-outline btn-sm" (click)="resetToDefault()">Reset Default</button>
+          <button class="btn btn-primary btn-sm" (click)="saveTemplate()" [disabled]="saving">
+            {{ saving ? 'Saving...' : 'Save Template' }}
+          </button>
+        </div>
       </div>
 
-      <div class="preview-inputs">
-        <div>
-          <label class="field-label">Sample Recruiter Name</label>
-          <input class="input" [(ngModel)]="sampleFirstName" (ngModelChange)="refreshPreview()" />
+      <div class="profile-grid">
+        <div class="span-2">
+          <label class="field-label">Template Name</label>
+          <input class="input" [(ngModel)]="templateName" placeholder="e.g. Python Outreach, Java Backend, Gentle Follow-Up" />
         </div>
         <div>
-          <label class="field-label">Sample Company</label>
-          <input class="input" [(ngModel)]="sampleCompanyName" (ngModelChange)="refreshPreview()" />
+          <label class="field-label">Sender Name</label>
+          <input class="input" [(ngModel)]="template.senderName" (ngModelChange)="refreshPreview()" />
+        </div>
+        <div>
+          <label class="field-label">Default / Fallback Role</label>
+          <input class="input" [(ngModel)]="template.targetRole" (ngModelChange)="refreshPreview()" placeholder="e.g. Software Engineer" />
+        </div>
+        <div>
+          <label class="field-label">Experience</label>
+          <input class="input" [(ngModel)]="template.yearsExperience" (ngModelChange)="refreshPreview()" />
+        </div>
+        <div>
+          <label class="field-label">Phone</label>
+          <input class="input" [(ngModel)]="template.senderPhone" (ngModelChange)="refreshPreview()" />
+        </div>
+        <div class="span-2">
+          <label class="field-label">Sender Email (Signature)</label>
+          <input class="input" [(ngModel)]="template.senderEmail" (ngModelChange)="refreshPreview()" />
+        </div>
+        <div class="span-2 auto-role-box">
+          <label class="checkbox-inline">
+            <input type="checkbox" [(ngModel)]="template.autoRoleFromContact" (ngModelChange)="refreshPreview()" />
+            <span>Auto-detect role from contact (uses company opening when available; falls back to Default Role)</span>
+          </label>
         </div>
       </div>
 
-      <div class="preview-pane" *ngIf="preview">
-        <div class="preview-subject">
-          <span class="muted">Subject:</span> {{ preview.subject }}
-        </div>
-        <pre class="preview-body">{{ preview.body }}</pre>
-        <div class="preview-attachment" *ngIf="template.attachResume && resumeInfo?.available">
-          📎 Attachment: {{ resumeInfo?.fileName }}
-        </div>
+      <div class="field-block">
+        <label class="field-label">Subject Template</label>
+        <input class="input" [(ngModel)]="template.subjectTemplate" (ngModelChange)="refreshPreview()" />
       </div>
-    </div>
 
-    <div class="card">
-      <div class="card-header">
-        <h3>Send Single Test Email</h3>
-        <span class="badge" [ngClass]="dryRunMode ? 'badge-simulated' : 'badge-sent'">
-          {{ dryRunMode ? 'Dry-Run Mode' : 'Live SMTP' }}
-        </span>
+      <div class="field-block grow">
+        <label class="field-label">Body Template</label>
+        <textarea
+          #bodyTextarea
+          class="textarea body-textarea"
+          rows="11"
+          [(ngModel)]="template.bodyTemplate"
+          (ngModelChange)="refreshPreview()">
+        </textarea>
       </div>
-      <div class="dry-run-banner" *ngIf="dryRunMode">
-        <span><strong>Dry-Run Mode is ON</strong> — test emails are simulated locally and NOT delivered to Gmail.</span>
-        <button class="btn btn-outline btn-sm" (click)="openSettings.emit()">Turn Off in SMTP Settings</button>
-      </div>
-      <p class="hint">
-        Save your template first, then send a test email to your own inbox to verify formatting and PDF attachment.
-      </p>
-      <div class="test-row">
-        <input
-          type="email"
-          class="input"
-          [(ngModel)]="testRecipientEmail"
-          placeholder="your-email@gmail.com" />
+
+      <div class="tokens-bar">
+        <span class="tokens-label">Click to insert:</span>
         <button
-          class="btn btn-primary"
-          (click)="sendTestEmail()"
-          [disabled]="sendingTest || !testRecipientEmail.trim()">
-          {{ sendingTest ? 'Sending...' : 'Send Test' }}
+          type="button"
+          class="token-chip"
+          *ngFor="let p of placeholders"
+          (click)="insertPlaceholder(p)"
+          [title]="'Insert ' + p + ' into email body'">
+          {{ p }}
         </button>
+      </div>
+
+      <div class="resume-box">
+        <div class="resume-info">
+          <label class="checkbox-inline">
+            <input type="checkbox" [(ngModel)]="template.attachResume" />
+            <strong>Attach Resume</strong>
+          </label>
+          <span class="resume-meta" *ngIf="resumeInfo?.available">
+            Active: <strong>{{ resumeInfo?.fileName }}</strong> ({{ formatBytes(resumeInfo?.sizeBytes || 0) }})
+          </span>
+          <span class="resume-missing" *ngIf="!resumeInfo?.available">
+            No resume file loaded yet.
+          </span>
+        </div>
+        <label class="btn btn-outline btn-sm upload-btn">
+          {{ uploadingResume ? 'Uploading...' : 'Upload Resume (PDF/DOCX)' }}
+          <input type="file" accept=".pdf,.doc,.docx" (change)="onResumeSelected($event)" hidden />
+        </label>
+      </div>
+    </div>
+
+    <!-- Right: Live Preview + Test Send -->
+    <div class="preview-stack">
+      <div class="card preview-card">
+        <div class="card-header">
+          <h3>Live Email Preview</h3>
+          <button class="btn btn-outline btn-sm" (click)="refreshPreview()">Refresh</button>
+        </div>
+
+        <div class="preview-inputs">
+          <div>
+            <label class="field-label">Sample Recruiter</label>
+            <input class="input" [(ngModel)]="sampleFirstName" (ngModelChange)="refreshPreview()" />
+          </div>
+          <div>
+            <label class="field-label">Sample Company</label>
+            <input class="input" [(ngModel)]="sampleCompanyName" (ngModelChange)="refreshPreview()" />
+          </div>
+          <div>
+            <label class="field-label">Sample Detected Role</label>
+            <input class="input" [(ngModel)]="sampleJobCategory" (ngModelChange)="refreshPreview()" placeholder="Blank = fallback" />
+          </div>
+        </div>
+
+        <div class="preview-pane" *ngIf="preview">
+          <div class="preview-subject">
+            <span class="muted">Subject:</span> {{ preview.subject }}
+          </div>
+          <pre class="preview-body">{{ preview.body }}</pre>
+          <div class="preview-attachment" *ngIf="template.attachResume && resumeInfo?.available">
+            📎 Attachment: {{ resumeInfo?.fileName }}
+          </div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-header">
+          <h3>Send Single Test Email</h3>
+          <span class="badge" [ngClass]="dryRunMode ? 'badge-simulated' : 'badge-sent'">
+            {{ dryRunMode ? 'Dry-Run Mode' : 'Live SMTP' }}
+          </span>
+        </div>
+        <div class="dry-run-banner" *ngIf="dryRunMode">
+          <span><strong>Dry-Run Mode is ON</strong> — test emails are simulated locally and NOT delivered to Gmail.</span>
+          <button class="btn btn-outline btn-sm" (click)="openSettings.emit()">Turn Off in SMTP Settings</button>
+        </div>
+        <p class="hint">
+          Save your template first, then send a test email to your own inbox to verify formatting and PDF attachment.
+        </p>
+        <div class="test-row">
+          <input
+            type="email"
+            class="input"
+            [(ngModel)]="testRecipientEmail"
+            placeholder="your-email@gmail.com" />
+          <button
+            class="btn btn-primary"
+            (click)="sendTestEmail()"
+            [disabled]="sendingTest || !testRecipientEmail.trim()">
+            {{ sendingTest ? 'Sending...' : 'Send Test' }}
+          </button>
+        </div>
       </div>
     </div>
   </div>

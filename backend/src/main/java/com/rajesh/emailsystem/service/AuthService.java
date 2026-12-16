@@ -25,6 +25,12 @@ public class AuthService {
     private final ResumeStorageService resumeStorageService;
     private final PasswordEncoder passwordEncoder;
     private final TokenService tokenService;
+    private SavedEmailTemplateRepository savedTemplateRepo;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    public void setSavedTemplateRepo(SavedEmailTemplateRepository savedTemplateRepo) {
+        this.savedTemplateRepo = savedTemplateRepo;
+    }
 
     public AuthService(
             AppUserRepository userRepo,
@@ -70,6 +76,43 @@ public class AuthService {
         return new LoginResponse(token, toProfileDto(user));
     }
 
+    @Transactional
+    public LoginResponse register(RegisterRequest request) {
+        String username = request.username() != null ? request.username().trim() : "";
+        if (username.length() < 3) {
+            throw new IllegalArgumentException("Username must be at least 3 characters.");
+        }
+        if (username.contains(":")) {
+            throw new IllegalArgumentException("Username cannot contain ':'.");
+        }
+        if (userRepo.existsByUsernameIgnoreCase(username)) {
+            throw new IllegalArgumentException("Username '" + username + "' is already taken. Please sign in or pick another.");
+        }
+        String rawPassword = request.password() != null ? request.password().trim() : "";
+        if (rawPassword.length() < 6) {
+            throw new IllegalArgumentException("Password must be at least 6 characters.");
+        }
+
+        AppUser user = new AppUser();
+        user.setUsername(username);
+        user.setPasswordHash(passwordEncoder.encode(rawPassword));
+        user.setFullName(request.fullName() != null && !request.fullName().isBlank()
+                ? request.fullName().trim() : username);
+        // Self-registered accounts always receive standard USER role and ACTIVE status
+        user.setRole(UserRole.USER);
+        user.setStatus(AccountStatus.ACTIVE);
+        user.setCurrentCompany(request.currentCompany() != null ? request.currentCompany().trim() : "");
+        user.setCurrentCompanyDomain(request.currentCompanyDomain() != null ? request.currentCompanyDomain().trim() : "");
+
+        AppUser saved = userRepo.save(user);
+        smtpSettingsService.getOrCreateEntity(saved);
+        templateService.getOrCreateTemplate(saved);
+        syncBlockedDomainWithCompany(saved);
+
+        String token = tokenService.issueToken(saved);
+        return new LoginResponse(token, toProfileDto(saved));
+    }
+
     public UserProfileDto getProfile(AppUser user) {
         return toProfileDto(user);
     }
@@ -83,6 +126,16 @@ public class AuthService {
         }
         if (req.currentCompanyDomain() != null) {
             user.setCurrentCompanyDomain(req.currentCompanyDomain().trim());
+        }
+        if (req.targetRoles() != null) {
+            user.setTargetRoles(req.targetRoles().trim());
+        }
+        if (req.preferredLocations() != null) {
+            user.setPreferredLocations(req.preferredLocations().trim());
+        }
+        if (req.yearsExperience() != null) {
+            int yrs = req.yearsExperience();
+            user.setYearsExperience(yrs < 0 ? null : Math.min(yrs, 40));
         }
         if (req.newPassword() != null && !req.newPassword().isBlank()) {
             if (req.newPassword().trim().length() < 6) {
@@ -106,6 +159,9 @@ public class AuthService {
         String username = req.username() != null ? req.username().trim() : "";
         if (username.isEmpty()) {
             throw new IllegalArgumentException("Username is required.");
+        }
+        if (username.contains(":")) {
+            throw new IllegalArgumentException("Username cannot contain ':'.");
         }
         if (userRepo.existsByUsernameIgnoreCase(username)) {
             throw new IllegalArgumentException("Username '" + username + "' already exists.");
@@ -136,6 +192,9 @@ public class AuthService {
 
         if (req.username() != null && !req.username().isBlank()) {
             String nextUsername = req.username().trim();
+            if (nextUsername.contains(":")) {
+                throw new IllegalArgumentException("Username cannot contain ':'.");
+            }
             if (!nextUsername.equalsIgnoreCase(target.getUsername())
                     && userRepo.existsByUsernameIgnoreCase(nextUsername)) {
                 throw new IllegalArgumentException("Username '" + nextUsername + "' already exists.");
@@ -200,6 +259,9 @@ public class AuthService {
         scheduleRepo.deleteByUserId(targetId);
         logRepo.deleteByUserId(targetId);
         contactRepo.deleteByUserId(targetId);
+        if (savedTemplateRepo != null) {
+            savedTemplateRepo.deleteByUserId(targetId);
+        }
         templateRepo.deleteByUserId(targetId);
         smtpRepo.deleteByUserId(targetId);
         resumeStorageService.deleteUserResumeFolder(targetId);
@@ -215,16 +277,21 @@ public class AuthService {
         }
         SmtpSettings settings = smtpSettingsService.getOrCreateEntity(user);
         String existing = settings.getBlockedDomains() != null ? settings.getBlockedDomains().trim() : "";
-        String lowerExisting = existing.toLowerCase();
-        StringBuilder updated = new StringBuilder(existing);
-        for (String part : companyDomain.split("[,;\\s]+")) {
+        java.util.LinkedHashSet<String> tokens = new java.util.LinkedHashSet<>();
+        java.util.Set<String> lowerTokens = new java.util.HashSet<>();
+        for (String part : existing.split("[,;\\s]+")) {
             String trimmed = part.trim();
-            if (!trimmed.isEmpty() && !lowerExisting.contains(trimmed.toLowerCase())) {
-                if (!updated.isEmpty()) updated.append(", ");
-                updated.append(trimmed);
+            if (!trimmed.isEmpty() && lowerTokens.add(trimmed.toLowerCase(java.util.Locale.ROOT))) {
+                tokens.add(trimmed);
             }
         }
-        settings.setBlockedDomains(updated.toString());
+        for (String part : companyDomain.split("[,;\\s]+")) {
+            String trimmed = part.trim();
+            if (!trimmed.isEmpty() && lowerTokens.add(trimmed.toLowerCase(java.util.Locale.ROOT))) {
+                tokens.add(trimmed);
+            }
+        }
+        settings.setBlockedDomains(String.join(", ", tokens));
         smtpRepo.save(settings);
     }
 
@@ -244,6 +311,9 @@ public class AuthService {
                 user.getStatus(),
                 user.getCurrentCompany(),
                 user.getCurrentCompanyDomain(),
+                user.getTargetRoles(),
+                user.getPreferredLocations(),
+                user.getYearsExperience(),
                 smtpReady,
                 smtpUser,
                 user.getCreatedAt(),

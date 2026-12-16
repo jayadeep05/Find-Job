@@ -28,21 +28,23 @@ public class EmailTemplateConfig {
     private String bodyTemplate;
 
     @Column(nullable = false, length = 120)
-    private String targetRole = "Java Developer";
+    private String targetRole = "Software Engineer";
 
     @Column(nullable = false, length = 60)
     private String yearsExperience = "4 years";
 
     @Column(nullable = false, length = 150)
-    private String senderName = "Rajesh Kumar Chaudhari";
+    private String senderName = "";
 
     @Column(length = 50)
-    private String senderPhone = "+91-8503042474";
+    private String senderPhone = "";
 
     @Column(length = 200)
-    private String senderEmail = "rajeshkumar76249@gmail.com";
+    private String senderEmail = "";
 
     private boolean attachResume = true;
+
+    private Boolean autoRoleFromContact = true;
 
     private Instant updatedAt;
 
@@ -130,6 +132,14 @@ public class EmailTemplateConfig {
 
     public void setAttachResume(boolean attachResume) {
         this.attachResume = attachResume;
+    }
+
+    public boolean isAutoRoleFromContact() {
+        return !Boolean.FALSE.equals(autoRoleFromContact);
+    }
+
+    public void setAutoRoleFromContact(Boolean autoRoleFromContact) {
+        this.autoRoleFromContact = autoRoleFromContact == null ? Boolean.TRUE : autoRoleFromContact;
     }
 
     public Instant getUpdatedAt() {

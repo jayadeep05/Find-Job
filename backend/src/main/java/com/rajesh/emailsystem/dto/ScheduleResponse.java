@@ -39,7 +39,8 @@ public record ScheduleResponse(
             ids = Arrays.stream(s.getSelectedRecruiterIds().split(","))
                     .map(String::trim)
                     .filter(str -> !str.isEmpty())
-                    .map(Long::valueOf)
+                    .map(ScheduleResponse::parseIdSafely)
+                    .filter(java.util.Objects::nonNull)
                     .toList();
         }
         return new ScheduleResponse(
@@ -68,5 +69,13 @@ public record ScheduleResponse(
                 s.getCreatedAt(),
                 s.getUpdatedAt()
         );
+    }
+
+    private static Long parseIdSafely(String raw) {
+        try {
+            return Long.valueOf(raw);
+        } catch (NumberFormatException ex) {
+            return null;
+        }
     }
 }

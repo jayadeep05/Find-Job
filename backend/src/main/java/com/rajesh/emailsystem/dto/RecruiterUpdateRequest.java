@@ -11,6 +11,7 @@ public record RecruiterUpdateRequest(
         String companyName,
         String location,
         String jobCategory,
+        String experience,
         LocalDate datewiseimport,
         ContactStatus status
 ) {

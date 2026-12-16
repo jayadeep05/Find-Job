@@ -11,6 +11,8 @@ public record PreviewRequest(
         String yearsExperience,
         String senderName,
         String senderPhone,
-        String senderEmail
+        String senderEmail,
+        String sampleJobCategory,
+        Boolean autoRoleFromContact
 ) {
 }

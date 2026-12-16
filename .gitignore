@@ -10,9 +10,22 @@ backend/data/
 *.trace.db
 uploads/
 *.log
+*.key
+.smtp.key
+
+# Personal, seed & dump files (never commit)
+db-dump/
+*.sql
+Resume (1).pdf
+email-pdf-days-wise/
+pdf-archive/
+backend/pdf-archive/
+backend/src/main/resources/seed-recruiters.txt
 
 # Environment & secrets
 .env
+.env.*
+!.env.example
 *.pem
 *.ppk
 

@@ -46,6 +46,22 @@ export class AuthService {
     );
   }
 
+  register(payload: {
+    username: string;
+    password: string;
+    fullName?: string;
+    currentCompany?: string;
+    currentCompanyDomain?: string;
+  }): Observable<LoginResponse> {
+    return this.http.post<LoginResponse>(`${this.baseUrl}/register`, payload).pipe(
+      tap((res) => {
+        sessionStorage.setItem(TOKEN_KEY, res.token);
+        sessionStorage.setItem(USER_KEY, JSON.stringify(res.user));
+        this.userSubject.next(res.user);
+      })
+    );
+  }
+
   refreshMe(): Observable<UserProfile> {
     return this.http.get<UserProfile>(`${this.baseUrl}/me`).pipe(
       tap((user) => {
@@ -59,6 +75,9 @@ export class AuthService {
     fullName?: string;
     currentCompany?: string;
     currentCompanyDomain?: string;
+    targetRoles?: string;
+    preferredLocations?: string;
+    yearsExperience?: number;
     newPassword?: string;
   }): Observable<UserProfile> {
     return this.http.put<UserProfile>(`${this.baseUrl}/me`, payload).pipe(

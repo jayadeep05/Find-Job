@@ -1,0 +1,176 @@
+<div class="overview">
+  <!-- Welcome Banner -->
+  <section class="card welcome-card">
+    <div class="welcome-copy">
+      <div class="eyebrow">Outreach Workspace</div>
+      <h2>Welcome back, {{ displayName }}</h2>
+      <p class="lead" *ngIf="!loading && !allReady">
+        Complete the quick checklist below before sending emails—{{ completedCount }} of {{ steps.length }} steps ready.
+      </p>
+      <p class="lead" *ngIf="!loading && allReady">
+        Your workspace is ready.
+        <ng-container *ngIf="dryRunMode">Simulation Mode is active, so sends are logged safely without leaving your account.</ng-container>
+        <ng-container *ngIf="!dryRunMode">Live Sending is active—review recipients carefully before confirming a batch.</ng-container>
+      </p>
+      <p class="lead" *ngIf="loading">Checking your account readiness...</p>
+    </div>
+    <div class="welcome-actions">
+      <button class="btn btn-primary" (click)="go(primaryAction.target)">
+        {{ primaryAction.label }}
+      </button>
+      <button class="btn btn-outline" (click)="go('history')">View History</button>
+    </div>
+  </section>
+
+  <!-- Key Metrics -->
+  <section class="metrics-grid">
+    <button type="button" class="card metric-card" (click)="go('contacts')">
+      <span class="metric-label">Total Contacts</span>
+      <span class="metric-value">{{ stats.totalContacts }}</span>
+      <span class="metric-foot">Open contact directory →</span>
+    </button>
+    <button type="button" class="card metric-card pending" (click)="go('contacts')">
+      <span class="metric-label">Ready to Send</span>
+      <span class="metric-value">{{ stats.pendingContacts }}</span>
+      <span class="metric-foot">Pending outreach →</span>
+    </button>
+    <button type="button" class="card metric-card sent" (click)="go('history')">
+      <span class="metric-label">Sent / Simulated</span>
+      <span class="metric-value">{{ stats.sentContacts }}</span>
+      <span class="metric-foot">
+        {{ stats.totalLogs }} total log entries
+        <ng-container *ngIf="stats.dailySendLimit && stats.dailySendLimit > 0">
+          · {{ stats.sentToday || 0 }}/{{ stats.dailySendLimit }} today
+        </ng-container>
+        <ng-container *ngIf="stats.followUpDueCount && stats.followUpDueCount > 0">
+          · {{ stats.followUpDueCount }} follow-up due
+        </ng-container>
+        →
+      </span>
+    </button>
+    <button type="button" class="card metric-card failed" (click)="go('contacts')">
+      <span class="metric-label">Needs Attention</span>
+      <span class="metric-value">{{ stats.failedContacts }}</span>
+      <span class="metric-foot">Failed · {{ stats.skippedContacts }} skipped</span>
+    </button>
+  </section>
+
+  <div class="overview-columns">
+    <!-- Guided Setup Checklist -->
+    <section class="card checklist-card">
+      <div class="section-header">
+        <div>
+          <h3>Getting Started Checklist</h3>
+          <p class="section-sub">{{ completedCount }} of {{ steps.length }} completed</p>
+        </div>
+        <span class="badge" [ngClass]="allReady ? 'badge-sent' : 'badge-pending'">
+          {{ allReady ? 'All Set' : 'Setup In Progress' }}
+        </span>
+      </div>
+
+      <div class="setup-bar">
+        <div class="setup-fill" [style.width.%]="progressPercent"></div>
+      </div>
+
+      <div class="step-list">
+        <div class="step-row" *ngFor="let step of steps; let i = index" [class.step-done]="step.done">
+          <div class="step-marker" [attr.aria-label]="step.done ? 'Done' : 'Pending'">
+            <svg *ngIf="step.done" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true">
+              <path fill-rule="evenodd" d="M16.704 5.29a1 1 0 010 1.42l-7.25 7.25a1 1 0 01-1.414 0l-3.25-3.25a1 1 0 111.414-1.42L8.75 11.84l6.54-6.55a1 1 0 011.414 0z" clip-rule="evenodd"/>
+            </svg>
+            <span *ngIf="!step.done">{{ i + 1 }}</span>
+          </div>
+          <div class="step-body">
+            <div class="step-title">{{ step.title }}</div>
+            <div class="step-desc">{{ step.description }}</div>
+          </div>
+          <button type="button" class="btn btn-sm" [ngClass]="step.done ? 'btn-outline' : 'btn-primary'" (click)="go(step.target)">
+            {{ step.actionLabel }}
+          </button>
+        </div>
+      </div>
+    </section>
+
+    <!-- Right Column: Safeguards & Schedules -->
+    <div class="side-cards">
+      <section class="card">
+        <div class="section-header">
+          <h3>Sending Safeguards</h3>
+          <button type="button" class="btn btn-outline btn-sm" (click)="go('settings')">Configure</button>
+        </div>
+        <dl class="detail-list">
+          <div class="detail-item">
+            <dt>Delivery Mode</dt>
+            <dd>
+              <span class="badge" [ngClass]="dryRunMode ? 'badge-simulated' : 'badge-sent'">
+                {{ dryRunMode ? 'Simulation Mode' : 'Live Sending' }}
+              </span>
+            </dd>
+          </div>
+          <div class="detail-item">
+            <dt>Daily Send Cap</dt>
+            <dd>{{ (stats.dailySendLimit ?? 50) > 0 ? ((stats.sentToday ?? 0) + ' / ' + (stats.dailySendLimit ?? 50) + ' sent today') : 'Unlimited' }}</dd>
+          </div>
+          <div class="detail-item">
+            <dt>Pacing Delay</dt>
+            <dd>{{ delaySeconds }} between emails</dd>
+          </div>
+          <div class="detail-item">
+            <dt>Resume Attachment</dt>
+            <dd>{{ resume?.available ? resume?.fileName : 'Not uploaded yet' }}</dd>
+          </div>
+          <div class="detail-item">
+            <dt>Protected Domains</dt>
+            <dd>{{ blockedSummary }}</dd>
+          </div>
+        </dl>
+      </section>
+
+      <section class="card">
+        <div class="section-header">
+          <h3>Scheduled Runs</h3>
+          <button type="button" class="btn btn-outline btn-sm" (click)="go('schedules')">Manage</button>
+        </div>
+        <div class="schedule-box" *ngIf="nextScheduled; else noSchedule">
+          <div class="next-label">Next upcoming run</div>
+          <div class="next-name">{{ nextScheduled.scheduleName }}</div>
+          <div class="next-meta">
+            {{ nextScheduled.nextRunAt | date:'medium' }}
+            · {{ activeSchedules.length }} active schedule(s)
+          </div>
+        </div>
+        <ng-template #noSchedule>
+          <div class="schedule-box empty">
+            <p class="empty-note">No upcoming schedules yet. Automate daily or weekday outreach batches when your template is ready.</p>
+            <button type="button" class="btn btn-primary btn-sm" (click)="go('schedules')">Create Schedule</button>
+          </div>
+        </ng-template>
+      </section>
+    </div>
+  </div>
+
+  <!-- Full-width Quick Actions Row (no lopsided empty space) -->
+  <section class="card quick-card">
+    <div class="section-header compact">
+      <h3>Quick Actions</h3>
+    </div>
+    <div class="quick-grid">
+      <button type="button" class="quick-btn" (click)="go('contacts')">
+        <strong>Import Contacts</strong>
+        <span>PDF, CSV, or paste list</span>
+      </button>
+      <button type="button" class="quick-btn" (click)="go('template')">
+        <strong>Edit Template</strong>
+        <span>Resume &amp; live preview</span>
+      </button>
+      <button type="button" class="quick-btn" (click)="go('history')">
+        <strong>Audit History</strong>
+        <span>Inspect sent logs</span>
+      </button>
+      <button type="button" class="quick-btn" (click)="go('settings')">
+        <strong>SMTP &amp; Safety</strong>
+        <span>Mode &amp; blocklist</span>
+      </button>
+    </div>
+  </section>
+</div>
